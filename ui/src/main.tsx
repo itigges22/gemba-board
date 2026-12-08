@@ -72,6 +72,7 @@ const pages: Record<string, { title: string; section: "Work" | "Measures" | "Man
   "/code": {
     title: "Code",
     section: "Work",
+    wide: true,
     // The address names the copy of the repository and the file.
     draw: async () => <Code data={await load<api.Code>("/api/code" + location.search)} />,
   },

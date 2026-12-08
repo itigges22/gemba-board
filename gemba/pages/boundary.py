@@ -22,7 +22,8 @@ SIGN_IN_PATHS=("/login","/login/passkey.js","/login/challenge","/login/passkey",
 
 # The forms that are not a small form of text: the content type and the largest size in bytes. Each other form
 # is application/x-www-form-urlencoded and has 32768 bytes or less.
-LARGE_FORMS={"/plans":("multipart/form-data",64*1024*1024),"/api/code/save":("application/x-www-form-urlencoded",4*1024*1024)}
+LARGE_FORMS={"/plans":("multipart/form-data",64*1024*1024),"/api/code/save":("application/x-www-form-urlencoded",4*1024*1024),
+             "/api/code/preview":("application/x-www-form-urlencoded",4*1024*1024)}
 
 
 def scope_changed(request):

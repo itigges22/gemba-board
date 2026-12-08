@@ -21,7 +21,7 @@ class AgentMachine:
             return {"copies": [{"name": "github", "commit": "abc1234", "ahead": 0, "changed": 0}], "copy": "github",
                     "files": ["README.md", "app/main.py"], "changed": []}
         if action == "read":
-            return {"text": "# Title\n\nSome **bold** text.", "binary": False, "too_large": False}
+            return {"text": "# Title\n\nSome **bold** text.", "github": "# Title\n", "binary": False, "too_large": False}
         if request["path"] == "protected.md":
             raise HostError("GitHub refused the change, and the board took it back.")
         return {"saved": "github"}
@@ -51,6 +51,17 @@ def test_the_code_page_shows_the_copies_the_files_and_a_markdown_file_formatted(
     assert page["file"]["text"].startswith("# Title") and "<strong>bold</strong>" in page["file"]["html"]
     # A file that is not Markdown comes as text only.
     assert client.get("/api/code", params={"path": "app/main.py"}).json()["file"]["html"] is None
+    # The text on GitHub comes with the file, so the page can show the difference.
+    assert page["file"]["github"] == "# Title\n"
+
+
+def test_the_preview_formats_the_typed_markdown_and_changes_nothing(tmp_path):
+    app, client, machine, csrf = owner_board(tmp_path)
+
+    preview = client.post("/api/code/preview", data={"text": "A **new** line <script>"}, headers={"origin": ORIGIN})
+
+    assert "<strong>new</strong>" in preview.json()["html"] and "<script>" not in preview.json()["html"]
+    assert machine.requests == []
 
 
 def test_a_save_goes_to_the_machine_with_the_name_of_the_account(tmp_path):

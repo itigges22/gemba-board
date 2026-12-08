@@ -73,14 +73,20 @@ def list_files(request, project, worktrees, branch):
 
 
 def read_file(request, project, worktrees, branch):
-    file = file_of(folder_of(request, project, worktrees, branch), request["path"])
+    """The text of the file in this copy, and in `github` its text on the work branch on GitHub ("" for a file that
+    GitHub does not have). The page shows the difference between the two."""
+    folder = folder_of(request, project, worktrees, branch)
+    file = file_of(folder, request["path"])
     if not file.is_file():
         sys.exit("This file does not exist in this copy.")
     data = file.read_bytes()[:TEXT_LIMIT + 1]
+    path = file.relative_to(folder.resolve()).as_posix()
+    on_github = subprocess.run(["git", "-C", str(folder), "show", f"origin/{branch}:{path}"], capture_output=True).stdout
     try:
-        return {"text": data.decode(), "binary": False, "too_large": len(data) > TEXT_LIMIT}
+        return {"text": data.decode(), "github": on_github[:TEXT_LIMIT].decode(), "binary": False,
+                "too_large": len(data) > TEXT_LIMIT}
     except UnicodeDecodeError:
-        return {"text": "", "binary": True, "too_large": False}
+        return {"text": "", "github": "", "binary": True, "too_large": False}
 
 
 def save_file(request, project, worktrees, branch):

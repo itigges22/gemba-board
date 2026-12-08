@@ -476,14 +476,17 @@
 </ol>
 <p>The board puts the files on the machine that runs the agents and adds one work item. An agent reads the files and asks you its questions in My actions. Then it splits the plan into work items.</p>
 </section>
-<section id="help-code" data-forms="/api/code/pull /api/code/save">
+<section id="help-code" data-forms="/api/code/pull /api/code/save /api/code/preview">
 <h3>Read and change the code</h3>
 <p>The page Code shows the files of the repository of the project, as they are on the machine that runs the agents.</p>
 <ul>
 <li>"On GitHub" is the work branch as it is on GitHub. Push "Pull from GitHub" to get the newest commits.</li>
-<li>"Local" is the worktree of one agent session. The mark "Local" shows each file that GitHub does not have yet.</li>
+<li>"Local" is the worktree of one agent session. An orange dot marks each file and folder that differs from GitHub.</li>
 </ul>
-<p>Push "Edit" to change a file. A save in the copy "On GitHub" makes one commit on the work branch and sends it to GitHub at once. A save in a local copy changes the file only in the worktree of that session.</p>
+<p>The tree on the left shows the folders and files. Type a part of a name in "Find a file" to find a file in any folder.</p>
+<p>The editor on the right shows the file with line numbers and colours for its language. Type in it to change the file. Ctrl+F or Cmd+F searches in the file. Ctrl+S or Cmd+S saves. "Changes from GitHub" marks each line that differs from the work branch on GitHub.</p>
+<p>A Markdown file opens formatted. Push "Edit" to change it: the editor is on the left, and the formatted text on the right follows what you type.</p>
+<p>A save in the copy "On GitHub" makes one commit on the work branch and sends it to GitHub at once. A save in a local copy changes the file only in the worktree of that session.</p>
 </section>
 <section id="help-factory-talk" data-forms="/api/factory/talk /api/factory/talk/clear">
 <h3>Talk to the factory</h3>

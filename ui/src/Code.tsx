@@ -1,23 +1,33 @@
 // The Code page: the files of the project's repository on the machine that runs the agents.
 // GET /api/code gives the data (project_routes.py, api_code). The page shows one copy of the repository: the copy
-// of the work branch as it is on GitHub, or the local worktree of one agent session. The reader can change a file.
-import { useState } from "react";
+// of the work branch as it is on GitHub, or the local worktree of one agent session. On the left is the tree of the
+// files. On the right is the editor of one file (Editor.tsx).
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { MouseEvent, MutableRefObject } from "react";
 import Button from "@atlaskit/button/new";
 import Lozenge from "@atlaskit/lozenge";
 import SectionMessage from "@atlaskit/section-message";
-import { Inline, Stack, Text } from "@atlaskit/primitives/compiled";
+import Textfield from "@atlaskit/textfield";
+import { Inline, Text } from "@atlaskit/primitives/compiled";
 import { token } from "@atlaskit/tokens";
 import type * as api from "./api";
 
-const address = (copy: string, path = "") => `/code?copy=${encodeURIComponent(copy)}${path ? `&path=${encodeURIComponent(path)}` : ""}`;
-const mono = { fontFamily: token("font.family.code"), fontSize: "0.85rem" };
+// The editor is a large script. It loads only when the Code page shows a file.
+const Editor = lazy(() => import("./Editor"));
 
-// Sends one command to the board. Returns the text of the problem, or "" when the board did it.
-async function command(path: string, csrf: string, fields: Record<string, string> = {}) {
-  const response = await fetch(path, { method: "POST", headers: { accept: "application/json" }, body: new URLSearchParams({ csrf, key: crypto.randomUUID(), ...fields }) });
-  if (response.ok) return "";
-  return (await response.json().catch(() => null))?.detail ?? `The board answered ${response.status}.`;
+const address = (copy: string, path = "") => `/code?copy=${encodeURIComponent(copy)}${path ? `&path=${encodeURIComponent(path)}` : ""}`;
+const border = `1px solid ${token("color.border")}`;
+const MOST_FOUND = 200; // the search shows this number of files at most
+
+// Sends one form to the board. Returns the answer, or the text of the problem in `problem`.
+async function send(path: string, fields: Record<string, string>) {
+  const response = await fetch(path, { method: "POST", headers: { accept: "application/json" }, body: new URLSearchParams(fields) });
+  const answer = await response.json().catch(() => null);
+  return response.ok ? { ...answer, problem: "" } : { problem: answer?.detail ?? `The board answered ${response.status}.` };
 }
+
+const command = async (path: string, csrf: string, fields: Record<string, string> = {}) =>
+  (await send(path, { csrf, key: crypto.randomUUID(), ...fields })).problem as string;
 
 // What a copy holds that GitHub does not have, in words.
 function difference(copy: api.CodeCopy) {
@@ -28,12 +38,18 @@ function difference(copy: api.CodeCopy) {
   return `${parts.join(" and ")} not on GitHub`;
 }
 
-function Copies({ data }: { data: api.Code }) {
+// Each folder above the file, for example "docs/" and "docs/guides/" for "docs/guides/start.md".
+function foldersAbove(path: string) {
+  const names = path.split("/").slice(0, -1);
+  return names.map((_, index) => names.slice(0, index + 1).join("/") + "/");
+}
+
+function Copies({ data, open }: { data: api.Code; open: Open }) {
   return (
-    <Inline space="space.100" shouldWrap alignBlock="center">
+    <Inline space="space.050" shouldWrap alignBlock="center">
       {data.copies.map((copy) => (
         // A tab for each copy. The line under a tab marks the copy that the page shows.
-        <a key={copy.name} href={address(copy.name)} aria-current={copy.name === data.shown ? "page" : undefined}
+        <a key={copy.name} href={address(copy.name)} onClick={(event) => open(event, copy.name, "")} aria-current={copy.name === data.shown ? "page" : undefined}
           style={{ padding: `${token("space.075")} ${token("space.150")}`, textDecoration: "none", fontWeight: copy.name === data.shown ? 700 : 400,
             borderBottom: `3px solid ${copy.name === data.shown ? token("color.border.selected") : "transparent"}` }}>
           {copy.name === "github" ? `On GitHub: ${data.branch}` : `Local: ${copy.name}`}
@@ -43,102 +59,189 @@ function Copies({ data }: { data: api.Code }) {
   );
 }
 
-// The folders and files of one folder. The page shows one folder at a time, as GitHub does.
-function Files({ data, folder, open }: { data: api.Code; folder: string; open: (folder: string) => void }) {
-  const inside = data.files.filter((file) => file.startsWith(folder));
-  const folders = [...new Set(inside.filter((file) => file.slice(folder.length).includes("/")).map((file) => file.slice(folder.length).split("/")[0]))];
-  const files = inside.filter((file) => !file.slice(folder.length).includes("/"));
+// Opens a copy or a file without a new page, so the tree stays as the reader left it.
+type Open = (event: MouseEvent, copy: string, path: string) => void;
+
+// One line of the tree. `depth` moves the line to the right, one step for each folder above it.
+function line(depth: number, chosen = false) {
+  return {
+    display: "flex", alignItems: "center", gap: token("space.075"), width: "100%", textAlign: "left" as const, cursor: "pointer",
+    padding: `${token("space.025")} ${token("space.100")} ${token("space.025")} calc(${token("space.100")} + ${depth}rem)`,
+    border: "none", borderRadius: token("radius.small"), font: "inherit", color: token("color.text"), textDecoration: "none",
+    background: chosen ? token("color.background.selected") : "transparent", whiteSpace: "nowrap" as const,
+  };
+}
+
+const dot = <span title="Differs from GitHub" style={{ width: "0.5rem", height: "0.5rem", borderRadius: "50%", flex: "none", background: token("color.icon.warning") }} />;
+
+// The folders and files of one folder. An open folder shows its own folders and files below it.
+function Tree({ data, folder, depth, opened, toggle, open }: { data: api.Code; folder: string; depth: number; opened: Set<string>; toggle: (folder: string) => void; open: Open }) {
+  const inside = data.files.filter((file) => file.startsWith(folder)).map((file) => file.slice(folder.length));
+  const folders = [...new Set(inside.filter((name) => name.includes("/")).map((name) => name.split("/")[0]))];
   const changed = (start: string) => data.changed.some((file) => file === start || file.startsWith(start + "/"));
-  const row = { display: "flex", gap: token("space.100"), alignItems: "center", padding: `${token("space.050")} 0` };
   return (
-    <Stack space="space.0">
-      {folder && (
-        <div style={row}>
-          <a href="#" onClick={(event) => { event.preventDefault(); open(folder.replace(/[^/]+\/$/, "")); }}>← {folder}</a>
-        </div>
-      )}
+    <>
       {folders.map((name) => (
-        <div key={name} style={row}>
-          <a href="#" onClick={(event) => { event.preventDefault(); open(`${folder}${name}/`); }}>{name}/</a>
-          {changed(folder + name) && <Lozenge appearance="moved">Local</Lozenge>}
+        <div key={name}>
+          <button type="button" aria-expanded={opened.has(`${folder}${name}/`)} onClick={() => toggle(`${folder}${name}/`)} style={line(depth)}>
+            <span style={{ width: "0.75rem", flex: "none", color: token("color.text.subtle") }}>{opened.has(`${folder}${name}/`) ? "▾" : "▸"}</span>
+            {name}
+            {changed(folder + name) && dot}
+          </button>
+          {opened.has(`${folder}${name}/`) && <Tree data={data} folder={`${folder}${name}/`} depth={depth + 1} opened={opened} toggle={toggle} open={open} />}
         </div>
       ))}
-      {files.map((file) => (
-        <div key={file} style={row}>
-          <a href={address(data.shown, file)} style={{ fontWeight: file === data.path ? 700 : 400 }}>{file.slice(folder.length)}</a>
-          {changed(file) && <Lozenge appearance="moved">Local</Lozenge>}
-        </div>
+      {inside.filter((name) => !name.includes("/")).map((name) => (
+        <a key={name} href={address(data.shown, folder + name)} onClick={(event) => open(event, data.shown, folder + name)}
+          aria-current={folder + name === data.path ? "page" : undefined} style={line(depth, folder + name === data.path)}>
+          <span style={{ width: "0.75rem", flex: "none" }} />
+          {name}
+          {changed(folder + name) && dot}
+        </a>
       ))}
-    </Stack>
+    </>
   );
 }
 
-function File({ data }: { data: api.Code }) {
+// The files whose path holds the typed text, as one list.
+function Found({ data, text, open }: { data: api.Code; text: string; open: Open }) {
+  const found = data.files.filter((file) => file.toLowerCase().includes(text.toLowerCase()));
+  return (
+    <>
+      {found.slice(0, MOST_FOUND).map((file) => (
+        <a key={file} href={address(data.shown, file)} onClick={(event) => open(event, data.shown, file)} style={line(0, file === data.path)}>
+          {file}
+          {data.changed.includes(file) && dot}
+        </a>
+      ))}
+      {found.length === 0 && <div style={line(0)}>No file has this text in its name.</div>}
+      {found.length > MOST_FOUND && <div style={line(0)}>{found.length - MOST_FOUND} more files. Type more of the name.</div>}
+    </>
+  );
+}
+
+function File({ data, unsaved }: { data: api.Code; unsaved: MutableRefObject<boolean> }) {
   const file = data.file!;
-  // The text that the reader edits; null while the reader only reads.
+  const markdown = file.html !== null;
+  // The text that the reader changed and did not save; null when the editor shows the file as it is.
   const [draft, setDraft] = useState<string | null>(null);
-  const [source, setSource] = useState(false);
+  // A Markdown file opens formatted. Each other file opens in the editor.
+  const [editing, setEditing] = useState(!markdown);
+  const [changes, setChanges] = useState(false);
+  const [preview, setPreview] = useState(file.html ?? "");
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
   const onGitHub = data.shown === "github";
+  const text = draft ?? file.text;
+  const readable = !file.binary && !file.too_large;
+  unsaved.current = draft !== null;
+
+  // The preview of a Markdown file follows the typed text, a short time after the last key.
+  useEffect(() => {
+    if (!markdown || draft === null) return setPreview(file.html ?? "");
+    const wait = setTimeout(async () => {
+      const answer = await send("/api/code/preview", { text: draft });
+      if (!answer.problem) setPreview(answer.html);
+    }, 300);
+    return () => clearTimeout(wait);
+  }, [draft, file.html]);
 
   async function save() {
+    if (draft === null || saving) return;
     setSaving(true);
-    const failed = await command("/api/code/save", data.csrf, { copy: data.shown, path: data.path, text: draft! });
+    const failed = await command("/api/code/save", data.csrf, { copy: data.shown, path: data.path, text: draft });
     setSaving(false);
     setProblem(failed);
     if (!failed) {
+      file.text = draft; // the page shows the saved text until the board sends the file again
       setDraft(null);
       dispatchEvent(new Event("refresh"));
     }
   }
 
   return (
-    <Stack space="space.150">
-      <Inline space="space.100" alignBlock="center" shouldWrap spread="space-between">
-        <Text weight="bold">{data.path}</Text>
-        {draft === null && !file.binary && !file.too_large && (
-          <Inline space="space.100">
-            {file.html !== null && <Button onClick={() => setSource(!source)}>{source ? "Show formatted" : "Show source"}</Button>}
-            <Button appearance="primary" onClick={() => { setDraft(file.text); setProblem(""); }}>Edit</Button>
-          </Inline>
+    <div style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: token("space.100"), flexWrap: "wrap", padding: token("space.100"), borderBottom: border }}>
+        <span style={{ fontFamily: token("font.family.code"), fontWeight: 600, marginRight: "auto" }}>{data.path}</span>
+        {draft !== null && <Lozenge appearance="moved">Not saved</Lozenge>}
+        {readable && markdown && <Button isSelected={!editing} onClick={() => setEditing(false)}>Formatted</Button>}
+        {readable && markdown && <Button isSelected={editing} onClick={() => setEditing(true)}>Edit</Button>}
+        {readable && editing && text !== file.github && (
+          <Button isSelected={changes} onClick={() => setChanges(!changes)}>Changes from GitHub</Button>
         )}
-      </Inline>
+        {draft !== null && <Button onClick={() => { setDraft(null); setProblem(""); }}>Discard</Button>}
+        {readable && editing && (
+          <Button appearance="primary" isDisabled={draft === null} isLoading={saving} onClick={save}>{onGitHub ? "Save to GitHub" : "Save in the local copy"}</Button>
+        )}
+      </div>
       {problem && <SectionMessage appearance="error" title="The file is not saved"><p>{problem}</p></SectionMessage>}
-      {file.binary ? (
-        <Text>This file is not text. The page cannot show it.</Text>
-      ) : file.too_large ? (
-        <Text>This file is larger than 1 MB. The page does not show it.</Text>
-      ) : draft !== null ? (
-        <Stack space="space.100">
-          <textarea aria-label={`The text of ${data.path}`} value={draft} onChange={(event) => setDraft(event.target.value)} spellCheck={false}
-            style={{ ...mono, width: "100%", minHeight: "60vh", boxSizing: "border-box", padding: token("space.150"), color: token("color.text"), background: token("elevation.surface.sunken"), border: `1px solid ${token("color.border.input")}`, borderRadius: token("radius.small") }} />
-          <Text color="color.text.subtle">
+      {draft !== null && (
+        <div style={{ padding: `${token("space.050")} ${token("space.100")}`, borderBottom: border }}>
+          <Text size="small" color="color.text.subtle">
             {onGitHub
               ? `A save makes one commit on the branch ${data.branch} and sends it to GitHub at once.`
               : `A save changes the file only in the worktree of ${data.shown}. The agent of that session gets the change.`}
           </Text>
-          <Inline space="space.100">
-            <Button appearance="primary" isLoading={saving} onClick={save}>{onGitHub ? "Save to GitHub" : "Save in the local copy"}</Button>
-            <Button onClick={() => { setDraft(null); setProblem(""); }}>Cancel</Button>
-          </Inline>
-        </Stack>
-      ) : file.html !== null && !source ? (
-        // The board escaped the text of the file before it added the formatting (chat_format.py).
-        <div className="help-text" dangerouslySetInnerHTML={{ __html: file.html }} />
-      ) : (
-        <pre style={{ ...mono, margin: 0, padding: token("space.150"), overflowX: "auto", background: token("elevation.surface.sunken"), borderRadius: token("radius.small") }}>{file.text}</pre>
+        </div>
       )}
-    </Stack>
+      {!readable ? (
+        <div style={{ padding: token("space.200") }}>
+          <Text>{file.binary ? "This file is not text. The page cannot show it." : "This file is larger than 1 MB. The page does not show it."}</Text>
+        </div>
+      ) : (
+        // A Markdown file in the editor has its formatted text beside it.
+        <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: editing && markdown ? "1fr 1fr" : "1fr" }}>
+          {editing && (
+            <div style={{ minWidth: 0, minHeight: 0, overflow: "hidden" }}>
+              <Suspense fallback={<p>Loading…</p>}>
+                <Editor name={data.path} text={text} original={changes ? file.github : null} onChange={(now) => setDraft(now === file.text ? null : now)} onSave={save} />
+              </Suspense>
+            </div>
+          )}
+          {markdown && (
+            // The board escaped the text of the file before it added the formatting (chat_format.py).
+            <div className="help-text" style={{ overflow: "auto", minWidth: 0, padding: `${token("space.100")} ${token("space.300")}`, borderLeft: editing ? border : undefined }}
+              dangerouslySetInnerHTML={{ __html: preview }} />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
 export default function Code({ data }: { data: api.Code }) {
-  // The folder that the list shows. It starts at the folder of the open file.
-  const [folder, setFolder] = useState(data.path.includes("/") ? data.path.replace(/[^/]+$/, "") : "");
+  // The folders that the tree shows open. A file that opens also opens the folders above it.
+  const [opened, setOpened] = useState(new Set(foldersAbove(data.path)));
+  const [search, setSearch] = useState("");
   const [problem, setProblem] = useState("");
   const [pulling, setPulling] = useState(false);
+  // True while the editor holds text that is not saved.
+  const unsaved = useRef(false);
   const shown = data.copies.find((copy) => copy.name === data.shown);
+
+  useEffect(() => setOpened((before) => new Set([...before, ...foldersAbove(data.path)])), [data.path]);
+
+  // The browser asks before it closes a page with text that is not saved.
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => { if (unsaved.current) event.preventDefault(); };
+    addEventListener("beforeunload", ask);
+    return () => removeEventListener("beforeunload", ask);
+  }, []);
+
+  const open: Open = (event, copy, path) => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey) return; // the browser opens a new tab
+    event.preventDefault();
+    if (unsaved.current && !confirm("The file has changes that are not saved. Open the other file and lose the changes?")) return;
+    unsaved.current = false;
+    history.pushState(null, "", address(copy, path));
+    dispatchEvent(new Event("refresh"));
+  };
+
+  const toggle = (folder: string) => setOpened((before) => {
+    const after = new Set(before);
+    if (!after.delete(folder)) after.add(folder);
+    return after;
+  });
 
   async function pull() {
     setPulling(true);
@@ -148,9 +251,10 @@ export default function Code({ data }: { data: api.Code }) {
   }
 
   return (
-    <Stack space="space.200">
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: token("space.100"), padding: `0 ${token("space.300")} ${token("space.200")}` }}>
       <Inline space="space.150" alignBlock="center" shouldWrap>
         <Text weight="bold">{data.repository || "No repository"}</Text>
+        <Copies data={data} open={open} />
         {shown && <Lozenge appearance={shown.ahead + shown.changed ? "moved" : "success"}>{difference(shown)}</Lozenge>}
         {shown && <Text color="color.text.subtle">Commit {shown.commit}</Text>}
         {data.repository && <Button isLoading={pulling} onClick={pull}>{data.copies.length ? "Pull from GitHub" : "Pull the project"}</Button>}
@@ -162,14 +266,22 @@ export default function Code({ data }: { data: api.Code }) {
           <p>Push “Pull the project”. The board then gets the branch {data.branch} of {data.repository} from GitHub.</p>
         </SectionMessage>
       )}
-      <Copies data={data} />
       {data.copies.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(14rem, 1fr) 3fr", gap: token("space.300"), alignItems: "start" }}>
-          <Files data={data} folder={folder} open={setFolder} />
+        <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "17rem minmax(0, 1fr)", border, borderRadius: token("radius.small"), overflow: "hidden" }}>
+          <div style={{ display: "flex", flexDirection: "column", minHeight: 0, borderRight: border, background: token("elevation.surface.sunken") }}>
+            <div style={{ padding: token("space.100") }}>
+              <Textfield aria-label="Find a file by its name" placeholder="Find a file" isCompact value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
+            </div>
+            <nav aria-label="Files" style={{ flex: 1, overflow: "auto", paddingBottom: token("space.100") }}>
+              {search ? <Found data={data} text={search} open={open} /> : <Tree data={data} folder="" depth={0} opened={opened} toggle={toggle} open={open} />}
+            </nav>
+          </div>
           {/* A new file is a new part, so the text of an edit does not go to another file. */}
-          {data.file ? <File key={`${data.shown}/${data.path}`} data={data} /> : <Text color="color.text.subtle">Choose a file.</Text>}
+          {data.file ? <File key={`${data.shown}/${data.path}`} data={data} unsaved={unsaved} /> : (
+            <div style={{ padding: token("space.300") }}><Text color="color.text.subtle">Choose a file on the left.</Text></div>
+          )}
         </div>
       )}
-    </Stack>
+    </div>
   );
 }

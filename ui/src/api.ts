@@ -732,6 +732,7 @@ export type CodeCopy = {
 
 export type CodeFile = {
   text: string;
+  github: string;
   html: string | null;
   binary: boolean;
   too_large: boolean;

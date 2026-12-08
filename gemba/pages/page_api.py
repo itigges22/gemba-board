@@ -795,6 +795,7 @@ class CodeCopy(BaseModel):
 
 class CodeFile(BaseModel):
     text: str
+    github: str  # the text of the file on the work branch on GitHub, "" for a file that GitHub does not have
     html: str | None  # a Markdown file as HTML that chat_format.py made safe
     binary: bool
     too_large: bool

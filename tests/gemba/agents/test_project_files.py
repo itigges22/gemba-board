@@ -62,10 +62,14 @@ def test_a_save_that_github_refuses_is_taken_back(machine):
     assert ask("read", path="README.md")["text"] == "# Title\n"
 
 
-def test_a_save_in_the_worktree_of_a_session_stays_local(machine):
+def test_a_save_in_the_worktree_of_a_session_stays_local(machine, tmp_path):
     ask, github = machine
     assert ask("save", copy="gf-1", path="docs/note.md", text="local\n", author="maria") == {"saved": "local"}
     assert ask("list", copy="gf-1")["changed"] == ["docs/note.md"]
+    # A read gives the text of the copy and the text on GitHub: a new file has no text there.
+    (tmp_path / "worktrees/gf-1/README.md").write_text("# Local title\n")
+    assert ask("read", copy="gf-1", path="README.md") == {"text": "# Local title\n", "github": "# Title\n", "binary": False, "too_large": False}
+    assert ask("read", copy="gf-1", path="docs/note.md")["github"] == ""
     assert git(github, "log", "--format=%s", "main").strip() == "first"
 
 

@@ -68,6 +68,13 @@ async def api_code(request: Request, copy: str = "", path: str = ""):
     return page
 
 
+@router.post("/api/code/preview")
+async def code_preview(request: Request):
+    """The Markdown text of the form as HTML, for the preview beside the editor. The route changes nothing."""
+    request.app.state.board.actor(request, "operate")
+    return {"html": chat_format.formatted(str((await request.form()).get("text", "")))}
+
+
 @router.post("/api/code/pull")
 async def code_pull(request: Request):
     """Make the copy of the project the same as the work branch on GitHub."""
