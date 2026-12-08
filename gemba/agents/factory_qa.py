@@ -269,12 +269,19 @@ def _wait_lines(ap, project):
         blockers = db.execute("SELECT work_id,blocker FROM work_blockers WHERE project=? ORDER BY blocker",
                               (project,)).fetchall()
     sessions = ap.sessions(project)  # the open ones
+    # A finished session with one of these reasons waits for a step that the board does by itself, so it is no wait
+    # for the lead. A publish that fails for 30 minutes gets another reason and is a wait again.
+    board_steps = (autopilot.TO_REVIEW, autopilot.NOT_PUBLISHED, autopilot.MERGING, autopilot.CHECKS_STARTED_AGAIN,
+                   autopilot.QUEUED)
     lines, gate_only = [], []
     for w in work:
         if w["state"] not in autopilot.UNFINISHED:
             continue
         mine = [s for s in sessions if s["work_id"] == w["id"]]
-        waits = [f"session {s['name']}: {s['reason'][:120] or s['state']}" for s in mine if s["state"] != "working"]
+        if any(s["state"] == "working" for s in mine):
+            continue  # an agent works on it, for example its review
+        waits = [f"session {s['name']}: {s['reason'][:120] or s['state']}" for s in mine
+                 if s["reason"] not in board_steps]
         waits += [f"waits for GF-{r['blocker']} ({states[r['blocker']].replace('_', ' ')})" for r in blockers
                   if r["work_id"] == w["id"] and states.get(r["blocker"]) in autopilot.UNFINISHED]
         if not waits and not mine and w["id"] not in gated:

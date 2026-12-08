@@ -4694,7 +4694,21 @@ def test_a_factory_with_no_item_that_waits_is_not_blocked(tmp_path):
     autopilot.tick()
     assert [(s["work_id"], s["state"]) for s in autopilot.sessions("P")] == [(last, "working")]
     assert autopilot._free("P") == 1 and not autopilot.queue("P")
+    assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
 
+    # The review works on the item, then the board waits for its checks and for the merge queue. Each of these
+    # steps is the board's own, so the lead has no wait to check.
+    host.reports[f"gf-{last}"] = {"status": "done", "summary": "Commit abc", "at": host.now}
+    autopilot.tick()
+    assert [s["purpose"] for s in autopilot.sessions("P") if s["state"] == "working"] == ["review"]
+    assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
+    host.reports[f"gf-{last}-review"] = {"status": "done", "summary": "Correct", "verdict": "approve", "at": host.now}
+    autopilot.tick()
+    assert autopilot.sessions("P")[0]["reason"] == autopilot_module.MERGING
+    assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
+    host.prs[f"gf-{last}"]["checks"] = "SUCCESS"
+    autopilot.tick()
+    assert autopilot.sessions("P")[0]["reason"] == autopilot_module.QUEUED
     assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
 
     # An open item that no session works on and that the board does not start is a wait that the lead must see.
