@@ -4683,7 +4683,7 @@ def test_the_qa_lead_owns_the_waits_of_a_blocked_factory_and_ends_a_wait_that_th
     assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
 
 
-def test_a_factory_with_no_item_that_waits_is_not_blocked(tmp_path):
+def test_a_factory_with_no_item_that_waits_is_not_blocked(tmp_path, monkeypatch):
     # 2026-12-08: one agent built the last item and one place was free. The board told the lead of a blocked
     # factory with an empty list of waits, but the factory had no more work.
     ledger = Ledger(tmp_path / "work.sqlite")
@@ -4710,6 +4710,13 @@ def test_a_factory_with_no_item_that_waits_is_not_blocked(tmp_path):
     autopilot.tick()
     assert autopilot.sessions("P")[0]["reason"] == autopilot_module.QUEUED
     assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
+
+    # A merge queue that does not move for an hour may never move: the lead must see it.
+    an_hour_later = time.time() + factory_qa.BOARD_STEP_SECONDS + 60
+    monkeypatch.setattr(factory_qa.time, "time", lambda: an_hour_later)
+    conditions = dict(factory_qa._conditions(autopilot, host.now))
+    assert f"GF-{last} Add the parser: session gf-{last}: In the merge queue" in conditions["blocked/P"]
+    monkeypatch.undo()
 
     # An open item that no session works on and that the board does not start is a wait that the lead must see.
     autopilot._set(autopilot.sessions("P")[0]["id"], "closed", "Stopped")

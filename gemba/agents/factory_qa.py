@@ -38,6 +38,7 @@ WAIT_SECONDS = 24 * 3600  # a session that waits for the owner for this time is 
 DELIVERY_GOAL = 20  # items delivered per day ("20-30 in a day was a possibility")
 SLOW_SHARE = 0.5  # fewer deliveries than this share of the goal in the last 24 hours is a condition
 KEEP_WAITS = 200  # rows of qa_waits
+BOARD_STEP_SECONDS = 3600  # a wait for the board's own step (review, checks, merge queue) counts after this time
 SUMMARY_HOUR = 12  # UTC; 07:00 in the owner's time zone
 LONGEST_MESSAGE = 15000  # bytes; gemba-session send keeps the first 16384. Requests that do not fit go next minute
 DOWN, NOTE = f"{NAME}/down", f"{NAME}/note"  # the keys of the lead's alerts
@@ -269,10 +270,16 @@ def _wait_lines(ap, project):
         blockers = db.execute("SELECT work_id,blocker FROM work_blockers WHERE project=? ORDER BY blocker",
                               (project,)).fetchall()
     sessions = ap.sessions(project)  # the open ones
-    # A finished session with one of these reasons waits for a step that the board does by itself, so it is no wait
-    # for the lead. A publish that fails for 30 minutes gets another reason and is a wait again.
+    # A finished session with one of these reasons waits for a step that the board does by itself, so for its first
+    # hour it is no wait for the lead. After that hour, the step may have no end, for example a check that never runs.
     board_steps = (autopilot.TO_REVIEW, autopilot.NOT_PUBLISHED, autopilot.MERGING, autopilot.CHECKS_STARTED_AGAIN,
                    autopilot.QUEUED)
+    hour_ago = time.time() - BOARD_STEP_SECONDS  # updated_at is the time of the reason, as in autopilot.py
+
+    def board_step(s):
+        return (s["reason"] in board_steps
+                and datetime.fromisoformat(s["updated_at"].replace("Z", "+00:00")).timestamp() > hour_ago)
+
     lines, gate_only = [], []
     for w in work:
         if w["state"] not in autopilot.UNFINISHED:
@@ -280,11 +287,10 @@ def _wait_lines(ap, project):
         mine = [s for s in sessions if s["work_id"] == w["id"]]
         if any(s["state"] == "working" for s in mine):
             continue  # an agent works on it, for example its review
-        waits = [f"session {s['name']}: {s['reason'][:120] or s['state']}" for s in mine
-                 if s["reason"] not in board_steps]
+        waits = [f"session {s['name']}: {s['reason'][:120] or s['state']}" for s in mine if not board_step(s)]
         waits += [f"waits for GF-{r['blocker']} ({states[r['blocker']].replace('_', ' ')})" for r in blockers
                   if r["work_id"] == w["id"] and states.get(r["blocker"]) in autopilot.UNFINISHED]
-        if not waits and not mine and w["id"] not in gated:
+        if not waits and not mine and w["state"] == "active" and w["id"] not in gated:
             waits = ["no session works on it, and the board does not start it"]
         if waits:
             lines.append(f"GF-{w['id']} {w['title'][:80]}: " + "; ".join(waits)
