@@ -7,7 +7,10 @@ A large change starts with an issue, so that the design is agreed before the wor
 
 - A question about the install or the use goes to [Discussions](https://github.com/itigges22/gemba-board/discussions).
 - An issue with the label `good first issue` is a small task that needs little knowledge of the code.
-- Write a comment on an issue before you start, so that two people do not do the same work.
+- To take an issue, write `/claim` as a comment on it. The bot assigns the issue to you, so that two people do not
+  do the same work. `/unclaim` releases it. You can hold one issue before your first merged pull request, and two
+  after it. A claim with no pull request gets a reminder after 10 days and is released after 14 days.
+- Write `Closes #<number>` in the text of your pull request. The bot then knows that the claim is in work.
 - Make your change on a branch of your own fork and open a pull request to `main`.
 
 ## The first rule: code that a person can read

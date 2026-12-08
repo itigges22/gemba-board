@@ -1,0 +1,33 @@
+name: bot · claim
+
+# /claim and /unclaim as the first line of a comment on an issue (tools/bot/gemba_bot.py). A run for a comment always
+# uses the workflow and the bot of the default branch. The bot reads the comment from the event file: the text of a
+# comment never goes into a command.
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: bot-claim-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    if: >-
+      !github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/unclaim'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read  # the bot counts the merged pull requests of the person
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/bot
+      - run: python3 tools/bot/gemba_bot.py claim
+        env:
+          GH_TOKEN: ${{ github.token }}

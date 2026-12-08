@@ -1,0 +1,27 @@
+name: bot · stale claims
+
+# Each day: a claim with no pull request gets a reminder after 10 days and is released after 14 days
+# (tools/bot/gemba_bot.py holds the numbers).
+on:
+  schedule:
+    - cron: '17 7 * * *'  # 07:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  stale:
+    if: github.repository == 'itigges22/gemba-board'  # a fork does not run the schedule
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/bot
+      - run: python3 tools/bot/gemba_bot.py stale
+        env:
+          GH_TOKEN: ${{ github.token }}
