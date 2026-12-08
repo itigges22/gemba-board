@@ -108,6 +108,7 @@ if missing claude && missing codex && missing agy && missing opencode; then
   say "no agent tool is installed yet. Install Claude Code, Codex, Antigravity or OpenCode, and sign in."
 fi
 say "ready. Start the board with: cd $folder && .venv/bin/gemba serve"
+say "Or start it in the background with: cd $folder && .venv/bin/gemba start"
 say "Update the board later with: cd $folder && .venv/bin/gemba update"
 if [[ -n "${GEMBA_NO_START:-}" ]]; then exit 0; fi
 exec .venv/bin/gemba serve

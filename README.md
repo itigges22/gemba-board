@@ -41,6 +41,9 @@ curl -fsSL https://raw.githubusercontent.com/itigges22/gemba-board/main/install.
 The command installs the programs that are missing and puts the board in the folder `~/gemba-board`. You also need
 one agent tool, signed in: Claude Code, Codex, Antigravity or OpenCode.
 
+To run the board in the background, use `cd ~/gemba-board && .venv/bin/gemba start`. You can then close the
+terminal. `.venv/bin/gemba stop` stops it.
+
 To update the board later, run `cd ~/gemba-board && .venv/bin/gemba update` and start the board again.
 
 Then:

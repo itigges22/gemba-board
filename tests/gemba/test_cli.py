@@ -87,3 +87,20 @@ def test_an_installed_board_finds_its_data_folder_from_any_other_folder(tmp_path
     (tmp_path / "board").mkdir()
     (tmp_path / "board" / "install.sh").touch()
     assert cli.default_data() == tmp_path / "board" / "gemba-data"
+
+
+def test_start_runs_the_board_in_the_background_and_stop_ends_it(tmp_path, monkeypatch, capsys):
+    # A stand-in for the command gemba: it prints its words and then stays, as the board does.
+    command = tmp_path / "gemba"
+    command.write_text('#!/bin/sh\necho "stand-in board: $*"\nsleep 60\n')
+    command.chmod(0o755)
+    monkeypatch.setattr(cli.sys, "argv", [str(command)])
+    monkeypatch.setattr(cli, "BACKGROUND", f"gemba-test-{tmp_path.name}")
+
+    assert cli.main(["stop"]) == 1
+    assert cli.main(["start", "--port", "8123"]) == 0
+    assert "stand-in board: serve --port 8123" in capsys.readouterr().out
+    assert cli.main(["start"]) == 1  # a second board is refused
+    assert "already runs" in capsys.readouterr().out
+    assert cli.main(["stop"]) == 0
+    assert cli.main(["stop"]) == 1

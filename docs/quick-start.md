@@ -32,6 +32,9 @@ curl -fsSL https://raw.githubusercontent.com/itigges22/gemba-board/main/install.
 
 Start the board again later with `cd ~/gemba-board && .venv/bin/gemba serve`.
 
+To run the board in the background, use `gemba start` in place of `gemba serve`. You can then close the terminal.
+`gemba stop` stops this board. After a restart of the computer, run `gemba start` again.
+
 To update the board, stop it and run `cd ~/gemba-board && .venv/bin/gemba update`. Then start it again. The
 data folder stays as it is. The board looks for a newer version each hour. When one exists, the top of each page
 tells the owner.

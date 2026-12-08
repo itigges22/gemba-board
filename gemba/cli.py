@@ -1,7 +1,9 @@
 """The `gemba` command: start the board on this computer.
 
-    gemba serve              the board and its scheduled jobs, on http://localhost:8080
-    gemba serve --help       the options
+    gemba start              the board in the background, on http://localhost:8080. You can close the terminal
+    gemba stop               stop the board that gemba start started
+    gemba serve              the board in this terminal, until you push Ctrl+C
+    gemba serve --help       the options. gemba start takes the same options
     gemba update             get the newest board, for a board that install.sh installed
 
 The data folder holds all that the board keeps: its databases and its SSH key. A new data folder gives a new board,
@@ -10,8 +12,10 @@ and the board then prints the address of its set-up page and the set-up code.
 import argparse
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
+import time
 
 import uvicorn
 
@@ -36,7 +40,14 @@ def serve_options(argv=None):
     parser = argparse.ArgumentParser(prog="gemba", description="Run the Gemba Board.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("update", help="get the newest board, for a board that install.sh installed")
-    serve = commands.add_parser("serve", help="start the board and its scheduled jobs")
+    commands.add_parser("stop", help="stop the board that gemba start started")
+    for name, text in (("serve", "start the board and its scheduled jobs in this terminal"),
+                       ("start", "start the board in the background, with the options of gemba serve")):
+        serve_arguments(commands.add_parser(name, help=text))
+    return parser.parse_args(argv)
+
+
+def serve_arguments(serve):
     serve.add_argument("--data", type=Path, default=default_data(),
                        help="the data folder (default: $GEMBA_DATA, or gemba-data in the folder of the board)")
     serve.add_argument("--host", default="127.0.0.1",
@@ -45,7 +56,6 @@ def serve_options(argv=None):
     serve.add_argument("--origin", help="the address that people open, when it is not http://localhost:<port>. "
                                         "It must start with https:// when other computers reach the board")
     serve.add_argument("--project", default="main", help="the name of the board's first project (default: main)")
-    return parser.parse_args(argv)
 
 
 def first_run_text(options, origin, access):
@@ -94,10 +104,53 @@ def update():
     return done.returncode
 
 
+BACKGROUND = "gemba-board"  # the tmux session of a board that runs in the background
+
+
+def tmux(*words):
+    return subprocess.run(["tmux", *words], capture_output=True, text=True)
+
+
+def start(words):
+    """Start `gemba serve` with these options in a tmux session, so that the board runs after the terminal closes.
+    Prints what the board printed at its start. Returns the exit code."""
+    if tmux("has-session", "-t", "=" + BACKGROUND).returncode == 0:
+        print("The board already runs in the background. Stop it with: gemba stop")
+        return 1
+    # A tmux server that already runs does not give its sessions the variables of this terminal.
+    variables = [f"{name}={value}" for name, value in os.environ.items() if name == "PATH" or name.startswith("GEMBA_")]
+    made = tmux("new-session", "-d", "-s", BACKGROUND, "-c", os.getcwd(),
+                shlex.join(["env", *variables, sys.argv[0], "serve", *words]))
+    if made.returncode:
+        print("tmux did not start the board. " + made.stderr.strip())
+        return 1
+    time.sleep(3)  # the board prints its address in this time, or it stops with its error
+    shown = tmux("capture-pane", "-p", "-t", "=" + BACKGROUND + ":")
+    if shown.returncode:
+        print("The board did not start. Run this command to see the cause: gemba serve " + shlex.join(words))
+        return 1
+    print(shown.stdout.strip())
+    print(f"The board runs in the background. Stop it with: gemba stop\nSee its output with: tmux attach -t {BACKGROUND}")
+    return 0
+
+
+def stop():
+    if tmux("kill-session", "-t", "=" + BACKGROUND).returncode:
+        print("No board runs in the background.")
+        return 1
+    print("The board is stopped.")
+    return 0
+
+
 def main(argv=None):
-    options = serve_options(argv)
+    words = sys.argv[1:] if argv is None else argv
+    options = serve_options(words)
     if options.command == "update":
         return update()
+    if options.command == "stop":
+        return stop()
+    if options.command == "start":
+        return start(words[1:])
     origin = options.origin or f"http://localhost:{options.port}"
     os.umask(0o077)  # only the board's user reads the data folder
     app = board_app(options, origin)
