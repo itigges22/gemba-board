@@ -24,13 +24,16 @@ FUNCTION_LIMIT = 10
 MOST_FILES = 5000
 
 
+# Python 3.11.0 to 3.11.3 has no extraction filter. Debian 12 and Raspberry Pi OS have Python 3.11.2.
+HAS_FILTER = hasattr(tarfile, "data_filter")
+
+
 def extract(tar, folder):
     """Put the files of the archive in the folder. No file goes outside the folder, and no link or special file is
     made."""
-    if hasattr(tarfile, "data_filter"):
+    if HAS_FILTER:
         tar.extractall(folder, filter="data")
         return
-    # Python 3.11.0 to 3.11.3 has no filter. Debian 12 and Raspberry Pi OS have Python 3.11.2.
     root = Path(folder).resolve()
     inside = [member for member in tar.getmembers()
               if (member.isfile() or member.isdir()) and (root / member.name).resolve().is_relative_to(root)]

@@ -83,7 +83,7 @@ def test_the_quality_page_shows_the_own_measure_of_a_project_with_no_scan_servic
 
 def test_a_python_with_no_filter_still_keeps_each_file_inside_the_folder(tmp_path, monkeypatch):
     # Python 3.11.2 of Debian 12 and Raspberry Pi OS has no extraction filter.
-    monkeypatch.delattr(tarfile, "data_filter")
+    monkeypatch.setattr(own_scan, "HAS_FILTER", False)
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w:gz") as tar:
         for name in ("top/app.py", "../outside.py"):
