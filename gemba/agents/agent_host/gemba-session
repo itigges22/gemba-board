@@ -506,7 +506,13 @@ print(json.dumps({"open": json.load(sys.stdin), "published": published}))' ~/gem
   files)
     [[ -n "$repository" && -n "$base" && "$action" =~ ^(list|read|raw|save)$ ]] || { echo "files needs the repository, the work branch and list, read, raw or save" >&2; exit 2; }
     export GIT_TERMINAL_PROMPT=0
-    python3 -I "$here/project_files.py" "$action" "$project" "$worktrees" "$base"
+    answer=$(python3 -I "$here/project_files.py" "$action" "$project" "$worktrees" "$base")
+    if [[ "$answer" != '{"saved": "branch"'* ]]; then echo "$answer"; exit 0; fi
+    # GitHub does not allow a push to the work branch. The change is on a branch of its own, and it gets a pull request.
+    field() { python3 -I -c 'import json, sys; print(json.loads(sys.argv[1])[sys.argv[2]])' "$answer" "$1"; }
+    forge_use_repository "$repository"
+    url=$(forge_pr_publish "$base" "$(field branch)" "$(field title)" "$(field author) changed this file on the Code page of the Gemba Board. The branch $base does not allow a direct change, so the board opened this pull request.")
+    python3 -I -c 'import json, sys; print(json.dumps({"saved": "pull request", "url": sys.argv[1]}))' "$url"
     ;;
   install-plugin)
     # The second word is the tool here, not a session.

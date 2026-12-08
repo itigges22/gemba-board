@@ -3,7 +3,8 @@
 A project has copies of its repository on this machine:
 
 - "github": the copy of the work branch as it is on GitHub (gemba-session pull). A save here makes one commit and
-  pushes it to the work branch, so the copy and GitHub stay the same.
+  pushes it to the work branch, so the copy and GitHub stay the same. When GitHub does not allow a push to the work
+  branch, the commit goes to a branch board-edit/<commit>, and gemba-session opens a pull request for it.
 - One copy for each agent session, with the name of the session (gf-12): its worktree. The work there is local
   until the board publishes the pull request. A save here only writes the file.
 
@@ -168,8 +169,9 @@ def save_file(request, project, worktrees, branch):
     file.write_text(request["text"])
     if folder != project:
         return {"saved": "local"}
-    # The copy of GitHub must stay the same as GitHub: one commit, pushed at once. A push that GitHub refuses, for
-    # example to a protected branch, takes the change back.
+    # The copy of GitHub must stay the same as GitHub: one commit, pushed at once. When GitHub refuses the push, for
+    # example to a protected branch, the commit goes to a branch of its own, and gemba-session opens a pull request
+    # for it. The copy then goes back to the work branch.
     author = request.get("author", "board")
     git(folder, "add", "--", request["path"])
     if not git(folder, "status", "--porcelain"):
@@ -178,11 +180,16 @@ def save_file(request, project, worktrees, branch):
         "-m", f"Edit {request['path']} on the board")
     pushed = subprocess.run(["git", "-C", str(folder), "push", "-q", "origin", f"HEAD:refs/heads/{branch}"],
                             capture_output=True, text=True)
+    if not pushed.returncode:
+        git(folder, "fetch", "-q", "origin")
+        return {"saved": "github"}
+    edit = "board-edit/" + git(folder, "rev-parse", "--short=10", "HEAD").strip()
+    pushed = subprocess.run(["git", "-C", str(folder), "push", "-q", "origin", f"HEAD:refs/heads/{edit}"],
+                            capture_output=True, text=True)
+    git(folder, "reset", "-q", "--hard", f"origin/{branch}")
     if pushed.returncode:
-        git(folder, "reset", "-q", "--hard", f"origin/{branch}")
         sys.exit("GitHub refused the change, and the board took it back. " + pushed.stderr.strip()[-200:])
-    git(folder, "fetch", "-q", "origin")
-    return {"saved": "github"}
+    return {"saved": "branch", "branch": edit, "title": f"Edit {request['path']} on the board", "author": author}
 
 
 if __name__ == "__main__":

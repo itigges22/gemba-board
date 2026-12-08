@@ -223,6 +223,8 @@ function File({ data, unsaved }: { data: api.Code; unsaved: MutableRefObject<boo
   const [changes, setChanges] = useState(false);
   const [preview, setPreview] = useState(file.html ?? "");
   const [problem, setProblem] = useState("");
+  // The address of the pull request, when a save could not go to the work branch directly.
+  const [pullRequest, setPullRequest] = useState("");
   const [saving, setSaving] = useState(false);
   const onGitHub = data.shown === "github";
   const text = draft ?? file.text;
@@ -246,14 +248,16 @@ function File({ data, unsaved }: { data: api.Code; unsaved: MutableRefObject<boo
   async function save() {
     if (draft === null || saving) return;
     setSaving(true);
-    const failed = await command("/api/code/save", data.csrf, { copy: data.shown, path: data.path, text: draft });
+    const answer = await send("/api/code/save", { csrf: data.csrf, key: crypto.randomUUID(), copy: data.shown, path: data.path, text: draft });
     setSaving(false);
-    setProblem(failed);
-    if (!failed) {
-      file.text = draft; // the page shows the saved text until the board sends the file again
-      setDraft(null);
-      dispatchEvent(new Event("refresh"));
-    }
+    setProblem(answer.problem);
+    if (answer.problem) return;
+    setPullRequest(answer.url ?? "");
+    // The page shows the saved text until the board sends the file again. A change in a pull request is not in
+    // the copy yet, so the file stays as it is on GitHub.
+    if (!answer.url) file.text = draft;
+    setDraft(null);
+    dispatchEvent(new Event("refresh"));
   }
 
   return (
@@ -273,6 +277,11 @@ function File({ data, unsaved }: { data: api.Code; unsaved: MutableRefObject<boo
         )}
       </div>
       {problem && <SectionMessage appearance="error" title="The file is not saved"><p>{problem}</p></SectionMessage>}
+      {pullRequest && (
+        <SectionMessage appearance="success" title="Your change is in a pull request">
+          <p>GitHub does not allow a direct change of the branch {data.branch}. The board opened a pull request with your change: <a href={pullRequest} target="_blank" rel="noreferrer">{pullRequest}</a>. The file changes here after the pull request is merged.</p>
+        </SectionMessage>
+      )}
       {draft !== null && (
         <div style={{ padding: `${token("space.050")} ${token("space.100")}`, borderBottom: border }}>
           <Text size="small" color="color.text.subtle">

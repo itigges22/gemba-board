@@ -62,6 +62,20 @@ def test_a_save_that_github_refuses_is_taken_back(machine):
     assert ask("read", path="README.md")["text"] == "# Title\n"
 
 
+def test_a_save_to_a_protected_work_branch_goes_to_a_branch_of_its_own(machine):
+    ask, github = machine
+    # This stand-in for GitHub refuses a push to the branch main only, as a rule for pull requests does.
+    (github / "hooks/pre-receive").write_text('#!/bin/sh\nwhile read old new ref; do [ "$ref" != refs/heads/main ] || exit 1; done\n')
+    (github / "hooks/pre-receive").chmod(0o755)
+
+    saved = ask("save", path="README.md", text="# By pull request\n", author="maria")
+
+    assert (saved["saved"], saved["title"], saved["author"]) == ("branch", "Edit README.md on the board", "maria")
+    assert git(github, "show", f"{saved['branch']}:README.md") == "# By pull request\n"
+    # The work branch and the copy are as before, until the pull request is merged.
+    assert git(github, "show", "main:README.md") == "# Title\n" and ask("read", path="README.md")["text"] == "# Title\n"
+
+
 def test_a_save_in_the_worktree_of_a_session_stays_local(machine, tmp_path):
     ask, github = machine
     assert ask("save", copy="gf-1", path="docs/note.md", text="local\n", author="maria") == {"saved": "local"}
