@@ -1,6 +1,6 @@
 """The factory lead's answer as HTML: the small part of Markdown that the lead writes.
 
-Headings, bold, inline code, links, bullet and numbered lists, tables and code blocks. Everything else stays text.
+Headings, bold, italic, rule lines, inline code, links, bullet and numbered lists, tables and code blocks. Everything else stays text.
 The text is escaped first, so the lead's answer cannot add its own HTML. The board ships no Markdown library,
 and the agents' deploy swaps only the board's wheel, so this file does the work with the standard library.
 """
@@ -14,12 +14,38 @@ TABLE_RULE = re.compile(r"\|?[\s:|-]+\|?")
 
 
 def inline(text):
-    """Bold, inline code and https links in one escaped line. A picture shows as its text: the page loads no
+    """Bold, italic, inline code and https links in one escaped line. A picture shows as its text: the page loads no
     picture from another site."""
     text = re.sub(r"!\[([^\]]*)\]\([^)\s]*\)", r"\1", text)
-    text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+    parts = re.split(r"(`[^`]+`|\[[^\]]+\]\(https?://[^\s)]+\))", text)
+    return "".join(inline_part(part) for part in parts)
+
+
+def emphasis(text):
     text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
-    return re.sub(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", r'<a href="\2">\1</a>', text)
+    text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", text)
+    return re.sub(r"(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])", r"<em>\1</em>", text)
+
+
+def inline_part(text):
+    """Keep code and link destinations literal while formatting ordinary text."""
+    if text.startswith("`"):
+        return "<code>" + text[1:-1] + "</code>"
+    link = re.fullmatch(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", text)
+    if link:
+        return f'<a href="{link[2]}">{emphasis(link[1])}</a>'
+    return emphasis(text)
+
+
+def paragraph_line(line):
+    return (line.strip() and not line.startswith("```") and not HEADING.fullmatch(line)
+            and not line.lstrip().startswith("|") and not BULLET.fullmatch(line)
+            and not NUMBERED.fullmatch(line) and not rule_line(line))
+
+
+def rule_line(line):
+    """Only a line containing one of the three supported rule markers is a rule."""
+    return line.strip() in {"---", "***", "___"}
 
 
 def cells(line):
@@ -38,6 +64,9 @@ def formatted(text):
             end = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("```")), len(lines))
             out.append("<pre>" + "\n".join(lines[i + 1:end]) + "</pre>")
             i = end + 1
+        elif rule_line(line):
+            out.append("<hr>")
+            i += 1
         elif HEADING.fullmatch(line):
             out.append(f"<h3>{inline(HEADING.fullmatch(line)[1])}</h3>")
             i += 1
@@ -60,8 +89,7 @@ def formatted(text):
             out.append(f"<{tag}>{''.join(items)}</{tag}>")
         else:
             paragraph = []
-            while (i < len(lines) and lines[i].strip() and not lines[i].startswith("```") and not HEADING.fullmatch(lines[i])
-                   and not lines[i].lstrip().startswith("|") and not BULLET.fullmatch(lines[i]) and not NUMBERED.fullmatch(lines[i])):
+            while i < len(lines) and paragraph_line(lines[i]):
                 paragraph.append(inline(lines[i]))
                 i += 1
             out.append("<p>" + "<br>".join(paragraph) + "</p>")
