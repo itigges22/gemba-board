@@ -117,8 +117,11 @@ Report a security problem privately, as [SECURITY.md](SECURITY.md) describes.
 keys, access tokens, private network addresses and home folders. Run it before you push a new branch:
 
 ```sh
-python3 tools/export_check.py <branch>...
+python3 tools/export_check.py --accept tools/export_accept.txt <branch>...
 ```
+
+The file `tools/export_accept.txt` holds the findings that a maintainer checked and found harmless, such as a test
+address. Without it, the check reports those findings as open. The last line must be `result: 0 open findings`.
 
 It lists each finding by rule and location and never prints the value. Remove a real key or token and replace it
 at its source. Do not accept one.

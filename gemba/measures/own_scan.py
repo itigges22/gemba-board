@@ -24,13 +24,26 @@ FUNCTION_LIMIT = 10
 MOST_FILES = 5000
 
 
+def extract(tar, folder):
+    """Put the files of the archive in the folder. No file goes outside the folder, and no link or special file is
+    made."""
+    if hasattr(tarfile, "data_filter"):
+        tar.extractall(folder, filter="data")
+        return
+    # Python 3.11.0 to 3.11.3 has no filter. Debian 12 and Raspberry Pi OS have Python 3.11.2.
+    root = Path(folder).resolve()
+    inside = [member for member in tar.getmembers()
+              if (member.isfile() or member.isdir()) and (root / member.name).resolve().is_relative_to(root)]
+    tar.extractall(folder, members=inside)
+
+
 def measure(archive, repository, branch, now):
     """Measure the files of the archive (the bytes of a .tar.gz). The host of the repository names its one top
     folder <owner>-<name>-<commit>. Returns the report in the shape that the page
     "Quality" reads from a scan service: the totals in "metrics" and one row for each file in "files"."""
     with tempfile.TemporaryDirectory() as folder:
         with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
-            tar.extractall(folder, filter="data")  # "data" refuses a path outside the folder and a special file
+            extract(tar, folder)
         top = next(Path(folder).iterdir())
         measured = sorted(lizard.analyze([str(top)]), key=lambda file: -file.CCN)
         functions = [function for file in measured for function in file.function_list]
