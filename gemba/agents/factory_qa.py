@@ -270,26 +270,12 @@ def _wait_lines(ap, project):
         blockers = db.execute("SELECT work_id,blocker FROM work_blockers WHERE project=? ORDER BY blocker",
                               (project,)).fetchall()
     sessions = ap.sessions(project)  # the open ones
-    # A finished session with one of these reasons waits for a step that the board does by itself, so for its first
-    # hour it is no wait for the lead. After that hour, the step may have no end, for example a check that never runs.
-    board_steps = (autopilot.TO_REVIEW, autopilot.NOT_PUBLISHED, autopilot.MERGING, autopilot.CHECKS_STARTED_AGAIN,
-                   autopilot.QUEUED)
-    hour_ago = time.time() - BOARD_STEP_SECONDS  # updated_at is the time of the reason, as in autopilot.py
-
-    def board_step(s):
-        return (s["reason"] in board_steps
-                and datetime.fromisoformat(s["updated_at"].replace("Z", "+00:00")).timestamp() > hour_ago)
-
     lines, gate_only = [], []
     for w in work:
         if w["state"] not in autopilot.UNFINISHED:
             continue
         mine = [s for s in sessions if s["work_id"] == w["id"]]
-        if any(s["state"] == "working" for s in mine):
-            continue  # an agent works on it, for example its review
-        waits = [f"session {s['name']}: {s['reason'][:120] or s['state']}" for s in mine if not board_step(s)]
-        waits += [f"waits for GF-{r['blocker']} ({states[r['blocker']].replace('_', ' ')})" for r in blockers
-                  if r["work_id"] == w["id"] and states.get(r["blocker"]) in autopilot.UNFINISHED]
+        waits = _item_waits(w, mine, [r["blocker"] for r in blockers if r["work_id"] == w["id"]], states)
         if not waits and not mine and w["state"] == "active" and w["id"] not in gated:
             waits = ["no session works on it, and the board does not start it"]
         if waits:
@@ -301,6 +287,25 @@ def _wait_lines(ap, project):
         lines.append(f"{len(gate_only)} items wait only for a plan gate, which stays: " + ", ".join(gate_only[:20])
                      + (", ..." if len(gate_only) > 20 else ""))
     return lines
+
+
+def _item_waits(item, sessions, blockers, states):
+    """What one open item waits for: its sessions that wait, and the unfinished items that it waits for. An item that
+    an agent works on, for example its review, waits for nothing."""
+    if any(s["state"] == "working" for s in sessions):
+        return []
+    waits = [f"session {s['name']}: {s['reason'][:120] or s['state']}" for s in sessions if not _board_step(s)]
+    return waits + [f"waits for GF-{b} ({states[b].replace('_', ' ')})" for b in blockers
+                    if states.get(b) in autopilot.UNFINISHED]
+
+
+def _board_step(session):
+    """True when a finished session waits for a step that the board does by itself, for less than an hour. After that
+    hour, the step may have no end, for example a check that never runs, so the lead must see it."""
+    board_steps = (autopilot.TO_REVIEW, autopilot.NOT_PUBLISHED, autopilot.MERGING, autopilot.CHECKS_STARTED_AGAIN,
+                   autopilot.QUEUED)
+    since = datetime.fromisoformat(session["updated_at"].replace("Z", "+00:00")).timestamp()  # as in autopilot.py
+    return session["reason"] in board_steps and time.time() - since < BOARD_STEP_SECONDS
 
 
 def _propose(ap, proposal, at):
