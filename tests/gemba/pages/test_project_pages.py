@@ -1,4 +1,7 @@
+import base64
+import io
 import time
+import zipfile
 
 from fastapi.testclient import TestClient
 
@@ -14,14 +17,17 @@ class AgentMachine:
 
     def __init__(self):
         self.requests, self.plan_files = [], {}
+        self.raw = b""  # the bytes of the file that the page asks for
 
     def files(self, repository, branch, action, **request):
         self.requests.append((repository, branch, action, request))
         if action == "list":
             return {"copies": [{"name": "github", "commit": "abc1234", "ahead": 0, "changed": 0}], "copy": "github",
                     "files": ["README.md", "app/main.py"], "changed": [],
-                    "commits": [{"id": "abc1234" * 5 + "abcde", "author": "maria", "date": "2026-12-01T10:00:00+00:00",
+                    "commits": [{"id": "abc1234" * 5 + "abcde", "parents": [], "refs": ["HEAD", "origin/dev"], "author": "maria", "date": "2026-12-01T10:00:00+00:00",
                                  "subject": "first", "local": False}]}
+        if action == "raw":
+            return {"data": base64.b64encode(self.raw).decode()}
         if action == "read":
             return {"text": "# Title\n\nSome **bold** text.", "before": "# Title\n", "binary": False, "too_large": False}
         if request["path"] == "protected.md":
@@ -111,3 +117,37 @@ def test_a_viewer_cannot_read_the_code_or_upload_a_plan(tmp_path):
     viewer.post("/login", data={"name": "viewer", "password": "long test password"}, headers={"origin": ORIGIN})
     assert viewer.get("/api/code").status_code == 403 and viewer.get("/api/plans").status_code == 403
     assert machine.requests == []
+
+
+def test_a_picture_comes_with_its_bytes_and_cannot_run_as_a_page_of_the_board(tmp_path):
+    app, client, machine, csrf = owner_board(tmp_path)
+    machine.raw = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
+
+    assert client.get("/api/code", params={"path": "logo.svg"}).json()["file"]["kind"] == "image"
+    picture = client.get("/api/code/raw", params={"path": "logo.svg"})
+
+    assert picture.content == machine.raw and picture.headers["content-type"] == "image/svg+xml"
+    # The browser shows the picture and runs no script of it.
+    assert "sandbox" in picture.headers["content-security-policy"] and picture.headers["x-content-type-options"] == "nosniff"
+    # The frame of a PDF needs the viewer of the browser, which does not work in a sandbox.
+    assert "sandbox" not in client.get("/api/code/raw", params={"path": "plan.pdf"}).headers["content-security-policy"]
+    # A file of another kind does not come this way: the browser could run it.
+    assert client.get("/api/code/raw", params={"path": "page.html"}).status_code == 415
+
+
+def test_a_word_document_shows_its_text_and_headings_as_safe_html(tmp_path):
+    app, client, machine, csrf = owner_board(tmp_path)
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    document = io.BytesIO()
+    with zipfile.ZipFile(document, "w") as archive:
+        archive.writestr("word/document.xml", f"""<w:document {w}><w:body>
+            <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>The plan</w:t></w:r></w:p>
+            <w:p><w:r><w:t>First </w:t></w:r><w:r><w:t>step &lt;b&gt;</w:t></w:r></w:p></w:body></w:document>""")
+    machine.raw = document.getvalue()
+
+    file = client.get("/api/code", params={"path": "docs/plan.docx"}).json()["file"]
+
+    assert (file["kind"], file["html"]) == ("document", "<h2>The plan</h2><p>First step &lt;b&gt;</p>")
+    # A file that is not a document gives a message, not an error.
+    machine.raw = b"not a document"
+    assert "cannot read" in client.get("/api/code", params={"path": "docs/plan.docx"}).json()["file"]["html"]

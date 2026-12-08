@@ -795,16 +795,19 @@ class CodeCopy(BaseModel):
 
 class CodeCommit(BaseModel):
     id: str
+    parents: list[str]  # the commits before this one; a merge has two
+    refs: list[str]  # the branches that point at this commit, and "HEAD" for the commit of the copy
     author: str
     date: str
     subject: str
-    local: bool  # the work branch on GitHub does not have this commit
+    local: bool  # no branch on GitHub has this commit
 
 
 class CodeFile(BaseModel):
     text: str
     before: str  # the text to compare with: the file on the work branch on GitHub, or in the commit before
-    html: str | None  # a Markdown file as HTML that chat_format.py made safe
+    kind: str  # how the page shows the file: "text", "image", "pdf" or "document" (file_views.py)
+    html: str | None  # a Markdown file, a Word document or a slide deck as safe HTML
     binary: bool
     too_large: bool
 

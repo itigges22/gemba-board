@@ -83,6 +83,11 @@ def test_a_commit_shows_the_files_that_it_changed_and_each_file_before_and_after
 
     # The newest commit is first. Only the commit that GitHub does not have is local.
     assert [(c["subject"], c["author"], c["local"]) for c in (newest, first)] == [("second", "t", True), ("first", "t", False)]
+    # The graph of the page needs the commit before each commit and the branches that point at each commit.
+    assert (newest["parents"], first["parents"]) == ([first["id"]], [])
+    assert (newest["refs"], first["refs"]) == (["gf-1"], ["origin/main", "main"])
+    # The copy of GitHub shows the branch of the session too, so the reader sees where it leaves the work branch.
+    assert [c["subject"] for c in ask("list")["commits"]] == ["second", "first"]
     assert ask("list", copy="gf-1", commit=newest["id"])["files"] == ["README.md", "new.py"]
     changed = ask("read", copy="gf-1", commit=newest["id"], path="README.md")
     assert (changed["text"], changed["before"]) == ("# Second title\n", "# Title\n")
@@ -91,6 +96,9 @@ def test_a_commit_shows_the_files_that_it_changed_and_each_file_before_and_after
     assert ask("read", copy="gf-1", commit=first["id"], path="README.md") == {
         "text": "# Title\n", "before": "", "binary": False, "too_large": False}
     assert ask("list", commit="--output=/tmp/x") == "This is not the id of a commit."
+    # The bytes of a file come in base64, now and in a commit.
+    assert ask("raw", copy="gf-1", path="new.py") == {"data": "cHJpbnQoMSkK"}
+    assert ask("raw", copy="gf-1", path="README.md", commit=first["id"]) == {"data": "IyBUaXRsZQo="}
     assert git(github, "log", "--format=%s", "main").strip() == "first"
 
 

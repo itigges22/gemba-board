@@ -91,8 +91,10 @@ def add_security_headers(request,response):
     response.headers["Cache-Control"]="private, max-age=31536000, immutable" if bundle_file else "no-store"
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["Referrer-Policy"]="same-origin"
-    response.headers["Content-Security-Policy"]=("default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; "
-                                                 "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; img-src 'self'")
+    # A file of the project that the Code page shows has a stricter policy of its own (project_routes.py, code_raw).
+    # frame-src: the Code page shows a PDF of the project in a frame.
+    response.headers.setdefault("Content-Security-Policy","default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; "
+                                "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; img-src 'self'; frame-src 'self'")
 
 async def boundary(request,call_next):
     refused=refused_at_boundary(request)

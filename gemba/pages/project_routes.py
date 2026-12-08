@@ -4,16 +4,17 @@ Code shows the copies of the repository on the agent machine (agent_host/project
 branch as it is on GitHub, and the worktree of each agent session. Plans takes the files of a plan from the owner,
 puts them on the agent machine and adds one work item, so that a plan session reads them and asks its questions.
 """
+import base64
 import re
 import secrets
 import time
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from gemba.agents.autopilot import HostError, agent_host
-from gemba.pages import chat_format, page_api
+from gemba.pages import chat_format, file_views, page_api
 from gemba.work.ledger import LedgerInvalid
 
 router = APIRouter()
@@ -62,12 +63,42 @@ async def api_code(request: Request, copy: str = "", path: str = "", commit: str
         page.update(copies=listing["copies"], shown=listing["copy"], commits=listing["commits"], files=listing["files"],
                     changed=listing["changed"])
         if path and page["copies"]:
-            file = await run_in_threadpool(host.files, repository, branch, "read", copy=page["shown"], path=path, commit=commit)
-            # A Markdown file also comes as HTML that chat_format.py made safe.
-            page["file"] = {**file, "html": chat_format.formatted(file["text"]) if path.lower().endswith(".md") else None}
+            page["file"] = await run_in_threadpool(shown_file, host, repository, branch, page["shown"], path, commit)
     except (HostError, ValueError, OSError) as problem:
         page["error"] = f"The machine that runs the agents did not answer: {problem}"
     return page
+
+
+def shown_file(host, repository, branch, copy, path, commit):
+    """One file for the Code page: its text, how the page shows it, and for a Markdown file, a Word document or a
+    slide deck its content as safe HTML."""
+    file = host.files(repository, branch, "read", copy=copy, path=path, commit=commit)
+    kind, html = file_views.kind_of(path)[0], None
+    if path.lower().endswith(".md"):
+        html = chat_format.formatted(file["text"])
+    elif kind == "document":
+        raw = host.files(repository, branch, "raw", copy=copy, path=path, commit=commit)
+        html = file_views.document_html(path, base64.b64decode(raw["data"]))
+    return {**file, "kind": kind, "html": html}
+
+
+@router.get("/api/code/raw")
+async def code_raw(request: Request, copy: str = "", path: str = "", commit: str = ""):
+    """The bytes of a picture or a PDF of the project, for the Code page. The file comes from a repository, so the
+    browser must not run it as a page of the board: no script, no request, and no other kind than its name says."""
+    board = request.app.state.board
+    board.actor(request, "operate")
+    kind, media = file_views.kind_of(path)
+    if not media:
+        raise HTTPException(415, "The board shows only a picture or a PDF this way.")
+    repository, branch = board.autopilot.target(request.state.project)
+    try:
+        raw = await run_in_threadpool(host_of(request).files, repository, branch, "raw", copy=copy, path=path, commit=commit)
+    except (HostError, OSError) as problem:
+        raise HTTPException(404, str(problem))
+    # The PDF viewer of the browser does not work in a sandbox. A PDF runs no script of the board.
+    policy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'" + ("" if kind == "pdf" else "; sandbox")
+    return Response(base64.b64decode(raw["data"]), media_type=media, headers={"Content-Security-Policy": policy})
 
 
 @router.post("/api/code/preview")

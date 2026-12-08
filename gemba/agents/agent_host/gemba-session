@@ -504,7 +504,7 @@ print(json.dumps({"open": json.load(sys.stdin), "published": published}))' ~/gem
     git -C "$project" rev-parse HEAD
     ;;
   files)
-    [[ -n "$repository" && -n "$base" && "$action" =~ ^(list|read|save)$ ]] || { echo "files needs the repository, the work branch and list, read or save" >&2; exit 2; }
+    [[ -n "$repository" && -n "$base" && "$action" =~ ^(list|read|raw|save)$ ]] || { echo "files needs the repository, the work branch and list, read, raw or save" >&2; exit 2; }
     export GIT_TERMINAL_PROMPT=0
     python3 -I "$here/project_files.py" "$action" "$project" "$worktrees" "$base"
     ;;

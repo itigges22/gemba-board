@@ -519,7 +519,7 @@ class Host:
         return self.run("pull", repository, branch, timeout=300).strip()
 
     def files(self, repository, branch, action, **request):
-        """The files of the project on the machine, for the Code page: `action` is list, read or save, and the
+        """The files of the project on the machine, for the Code page: `action` is list, read, raw or save, and the
         answer is what agent_host/project_files.py prints for it."""
         return json.loads(self.run("files", repository, branch, action, stdin=json.dumps(request), timeout=120))
 

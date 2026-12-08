@@ -7,9 +7,10 @@ A project has copies of its repository on this machine:
 - One copy for each agent session, with the name of the session (gf-12): its worktree. The work there is local
   until the board publishes the pull request. A save here only writes the file.
 
-Call: project_files.py <list|read|save> <project copy> <folder of the worktrees> <work branch>
+Call: project_files.py <list|read|raw|save> <project copy> <folder of the worktrees> <work branch>
 The request is one JSON object on stdin. The answer is one JSON object on stdout.
 """
+import base64
 import json
 from pathlib import Path
 import re
@@ -17,6 +18,7 @@ import subprocess
 import sys
 
 TEXT_LIMIT = 1024 * 1024  # the page shows and saves a file up to this size
+RAW_LIMIT = 20 * 1024 * 1024  # the page shows a picture, a PDF or a document up to this size
 MOST_COMMITS = 200  # the page shows this number of the newest commits
 
 
@@ -67,13 +69,29 @@ def commit_of(request):
     return commit
 
 
-def commits(folder, branch):
-    """The newest commits of the copy, the newest first. `local` is true for a commit that the work branch on GitHub
-    does not have."""
-    local = set(git(folder, "rev-list", f"origin/{branch}..HEAD").split())
-    lines = git(folder, "log", f"-{MOST_COMMITS}", "--format=%H%x1f%an%x1f%aI%x1f%s").splitlines()
-    return [{"id": commit, "author": author, "date": date, "subject": subject, "local": commit in local}
-            for commit, author, date, subject in (line.split("\x1f") for line in lines)]
+def commits(folder):
+    """The newest commits of the copy and of each branch, the newest first, for the commit graph of the page.
+    `parents` joins a commit to the commits before it. `refs` holds the names that point at the commit: a branch on
+    GitHub (origin/dev), a local branch (gf-12) or "HEAD" for the commit of this copy. `local` is true for a commit
+    that no branch on GitHub has."""
+    local = set(git(folder, "rev-list", "HEAD", "--branches", "--not", "--remotes").split())
+    lines = git(folder, "log", f"-{MOST_COMMITS}", "--date-order", "HEAD", "--branches", "--remotes",
+                "--format=%H%x1f%P%x1f%D%x1f%an%x1f%aI%x1f%s").splitlines()
+    found = []
+    for commit, parents, refs, author, date, subject in (line.split("\x1f") for line in lines):
+        names = [name.removeprefix("HEAD -> ") for name in refs.split(", ") if name and not name.endswith("/HEAD")]
+        found.append({"id": commit, "parents": parents.split(), "refs": names, "author": author, "date": date,
+                      "subject": subject, "local": commit in local})
+    return found
+
+
+def files_of_commit(folder, commit):
+    """The files that the commit changed, compared with the commit before it. For a merge, that is its first parent."""
+    if subprocess.run(["git", "-C", str(folder), "rev-parse", "-q", "--verify", f"{commit}^"], capture_output=True).returncode:
+        files = git(folder, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", commit)  # the first commit
+    else:
+        files = git(folder, "diff", "--name-only", "-z", f"{commit}^", commit)
+    return sorted(set(files.split("\0")) - {""})
 
 
 def files_now(folder, branch):
@@ -94,16 +112,30 @@ def list_files(request, project, worktrees, branch):
     chosen = next((c for c in found if c["name"] == request.get("copy")), found[0])
     folder = chosen["folder"]
     page = {"copies": [{k: v for k, v in c.items() if k != "folder"} for c in found], "copy": chosen["name"],
-            "commits": commits(folder, branch)}
+            "commits": commits(folder)}
     if commit_of(request):
-        files = git(folder, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", commit_of(request))
-        return {**page, "files": sorted(set(files.split("\0")) - {""}), "changed": []}
+        return {**page, "files": files_of_commit(folder, commit_of(request)), "changed": []}
     return {**page, **files_now(folder, branch)}
 
 
-def version(folder, commit, path):
+def version(folder, commit, path, limit=TEXT_LIMIT):
     """The bytes of the file in this commit, or b"" when the commit does not have the file."""
-    return subprocess.run(["git", "-C", str(folder), "show", f"{commit}:{path}"], capture_output=True).stdout[:TEXT_LIMIT + 1]
+    return subprocess.run(["git", "-C", str(folder), "show", f"{commit}:{path}"], capture_output=True).stdout[:limit + 1]
+
+
+def raw_file(request, project, worktrees, branch):
+    """The bytes of the file in base64, for a picture, a PDF or a document. With a commit: the file in that commit."""
+    folder = folder_of(request, project, worktrees, branch)
+    file = file_of(folder, request["path"])
+    if commit_of(request):
+        data = version(folder, commit_of(request), file.relative_to(folder.resolve()).as_posix(), RAW_LIMIT)
+    elif file.is_file():
+        data = file.read_bytes()[:RAW_LIMIT + 1]
+    else:
+        sys.exit("This file does not exist in this copy.")
+    if len(data) > RAW_LIMIT:
+        sys.exit("This file is larger than 20 MB. The page does not show it.")
+    return {"data": base64.b64encode(data).decode()}
 
 
 def read_file(request, project, worktrees, branch):
@@ -155,6 +187,6 @@ def save_file(request, project, worktrees, branch):
 
 if __name__ == "__main__":
     verb, project, worktrees, branch = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
-    answer = {"list": list_files, "read": read_file, "save": save_file}[verb](json.loads(sys.stdin.read() or "{}"),
+    answer = {"list": list_files, "read": read_file, "raw": raw_file, "save": save_file}[verb](json.loads(sys.stdin.read() or "{}"),
                                                                              project, worktrees, branch)
     print(json.dumps(answer))

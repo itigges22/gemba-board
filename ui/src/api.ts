@@ -732,6 +732,8 @@ export type CodeCopy = {
 
 export type CodeCommit = {
   id: string;
+  parents: string[];
+  refs: string[];
   author: string;
   date: string;
   subject: string;
@@ -741,6 +743,7 @@ export type CodeCommit = {
 export type CodeFile = {
   text: string;
   before: string;
+  kind: string;
   html: string | null;
   binary: boolean;
   too_large: boolean;
