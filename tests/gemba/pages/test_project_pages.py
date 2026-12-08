@@ -19,9 +19,11 @@ class AgentMachine:
         self.requests.append((repository, branch, action, request))
         if action == "list":
             return {"copies": [{"name": "github", "commit": "abc1234", "ahead": 0, "changed": 0}], "copy": "github",
-                    "files": ["README.md", "app/main.py"], "changed": []}
+                    "files": ["README.md", "app/main.py"], "changed": [],
+                    "commits": [{"id": "abc1234" * 5 + "abcde", "author": "maria", "date": "2026-12-01T10:00:00+00:00",
+                                 "subject": "first", "local": False}]}
         if action == "read":
-            return {"text": "# Title\n\nSome **bold** text.", "github": "# Title\n", "binary": False, "too_large": False}
+            return {"text": "# Title\n\nSome **bold** text.", "before": "# Title\n", "binary": False, "too_large": False}
         if request["path"] == "protected.md":
             raise HostError("GitHub refused the change, and the board took it back.")
         return {"saved": "github"}
@@ -52,7 +54,12 @@ def test_the_code_page_shows_the_copies_the_files_and_a_markdown_file_formatted(
     # A file that is not Markdown comes as text only.
     assert client.get("/api/code", params={"path": "app/main.py"}).json()["file"]["html"] is None
     # The text on GitHub comes with the file, so the page can show the difference.
-    assert page["file"]["github"] == "# Title\n"
+    assert page["file"]["before"] == "# Title\n"
+    # The page gets the commits of the copy. A commit in the address goes to the machine with each request.
+    assert page["commits"][0]["subject"] == "first" and page["commit"] == ""
+    client.get("/api/code", params={"path": "README.md", "commit": "abc1234"})
+    assert [request[3] for request in machine.requests[-2:]] == [
+        {"copy": "", "commit": "abc1234"}, {"copy": "github", "path": "README.md", "commit": "abc1234"}]
 
 
 def test_the_preview_formats_the_typed_markdown_and_changes_nothing(tmp_path):

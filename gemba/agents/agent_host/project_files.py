@@ -12,10 +12,12 @@ The request is one JSON object on stdin. The answer is one JSON object on stdout
 """
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 TEXT_LIMIT = 1024 * 1024  # the page shows and saves a file up to this size
+MOST_COMMITS = 200  # the page shows this number of the newest commits
 
 
 def git(folder, *words, check=True):
@@ -57,36 +59,72 @@ def file_of(folder, path):
     return file
 
 
-def list_files(request, project, worktrees, branch):
-    """Each copy, and the files of the chosen copy. `changed` holds the files of a commit or of a change that the
-    work branch on GitHub does not have."""
-    found = copies(project, worktrees, branch)
-    if not found:
-        return {"copies": [], "copy": "", "files": [], "changed": []}
-    chosen = next((c for c in found if c["name"] == request.get("copy")), found[0])
-    folder = chosen["folder"]
+def commit_of(request):
+    """The commit that the request names, or "" for the files as they are now. Only the id of a commit is accepted."""
+    commit = request.get("commit", "")
+    if commit and not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        sys.exit("This is not the id of a commit.")
+    return commit
+
+
+def commits(folder, branch):
+    """The newest commits of the copy, the newest first. `local` is true for a commit that the work branch on GitHub
+    does not have."""
+    local = set(git(folder, "rev-list", f"origin/{branch}..HEAD").split())
+    lines = git(folder, "log", f"-{MOST_COMMITS}", "--format=%H%x1f%an%x1f%aI%x1f%s").splitlines()
+    return [{"id": commit, "author": author, "date": date, "subject": subject, "local": commit in local}
+            for commit, author, date, subject in (line.split("\x1f") for line in lines)]
+
+
+def files_now(folder, branch):
+    """The files of the copy as they are now, and the files that differ from the work branch on GitHub."""
     files = git(folder, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
     changed = set(git(folder, "diff", "--name-only", "-z", f"origin/{branch}").split("\0"))
     changed |= set(git(folder, "ls-files", "-z", "--others", "--exclude-standard").split("\0"))
-    return {"copies": [{k: v for k, v in c.items() if k != "folder"} for c in found], "copy": chosen["name"],
-            "files": sorted(f for f in files if f and (folder / f).is_file()), "changed": sorted(changed - {""})}
+    return {"files": sorted(f for f in files if f and (folder / f).is_file()), "changed": sorted(changed - {""})}
+
+
+def list_files(request, project, worktrees, branch):
+    """Each copy, and the commits and the files of the chosen copy. `changed` holds the files of a commit or of a
+    change that the work branch on GitHub does not have. With a commit in the request, `files` and `changed` hold
+    the files that this commit changed."""
+    found = copies(project, worktrees, branch)
+    if not found:
+        return {"copies": [], "copy": "", "files": [], "changed": [], "commits": []}
+    chosen = next((c for c in found if c["name"] == request.get("copy")), found[0])
+    folder = chosen["folder"]
+    page = {"copies": [{k: v for k, v in c.items() if k != "folder"} for c in found], "copy": chosen["name"],
+            "commits": commits(folder, branch)}
+    if commit_of(request):
+        files = git(folder, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", commit_of(request))
+        return {**page, "files": sorted(set(files.split("\0")) - {""}), "changed": []}
+    return {**page, **files_now(folder, branch)}
+
+
+def version(folder, commit, path):
+    """The bytes of the file in this commit, or b"" when the commit does not have the file."""
+    return subprocess.run(["git", "-C", str(folder), "show", f"{commit}:{path}"], capture_output=True).stdout[:TEXT_LIMIT + 1]
 
 
 def read_file(request, project, worktrees, branch):
-    """The text of the file in this copy, and in `github` its text on the work branch on GitHub ("" for a file that
-    GitHub does not have). The page shows the difference between the two."""
+    """The text of the file in this copy, and in `before` the text that the page compares it with: its text on the
+    work branch on GitHub. With a commit in the request: the text of the file in that commit, and in `before` its
+    text in the commit before. A file that is not there has the text ""."""
     folder = folder_of(request, project, worktrees, branch)
     file = file_of(folder, request["path"])
-    if not file.is_file():
-        sys.exit("This file does not exist in this copy.")
-    data = file.read_bytes()[:TEXT_LIMIT + 1]
     path = file.relative_to(folder.resolve()).as_posix()
-    on_github = subprocess.run(["git", "-C", str(folder), "show", f"origin/{branch}:{path}"], capture_output=True).stdout
+    commit = commit_of(request)
+    if commit:
+        data, before = version(folder, commit, path), version(folder, f"{commit}^", path)
+    elif file.is_file():
+        data, before = file.read_bytes()[:TEXT_LIMIT + 1], version(folder, f"origin/{branch}", path)
+    else:
+        sys.exit("This file does not exist in this copy.")
     try:
-        return {"text": data.decode(), "github": on_github[:TEXT_LIMIT].decode(), "binary": False,
+        return {"text": data.decode(), "before": before[:TEXT_LIMIT].decode(), "binary": False,
                 "too_large": len(data) > TEXT_LIMIT}
     except UnicodeDecodeError:
-        return {"text": "", "github": "", "binary": True, "too_large": False}
+        return {"text": "", "before": "", "binary": True, "too_large": False}
 
 
 def save_file(request, project, worktrees, branch):

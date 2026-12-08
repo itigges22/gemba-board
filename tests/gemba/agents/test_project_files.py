@@ -68,8 +68,29 @@ def test_a_save_in_the_worktree_of_a_session_stays_local(machine, tmp_path):
     assert ask("list", copy="gf-1")["changed"] == ["docs/note.md"]
     # A read gives the text of the copy and the text on GitHub: a new file has no text there.
     (tmp_path / "worktrees/gf-1/README.md").write_text("# Local title\n")
-    assert ask("read", copy="gf-1", path="README.md") == {"text": "# Local title\n", "github": "# Title\n", "binary": False, "too_large": False}
-    assert ask("read", copy="gf-1", path="docs/note.md")["github"] == ""
+    assert ask("read", copy="gf-1", path="README.md") == {"text": "# Local title\n", "before": "# Title\n", "binary": False, "too_large": False}
+    assert ask("read", copy="gf-1", path="docs/note.md")["before"] == ""
+
+
+def test_a_commit_shows_the_files_that_it_changed_and_each_file_before_and_after(machine, tmp_path):
+    ask, github = machine
+    session = tmp_path / "worktrees/gf-1"
+    (session / "README.md").write_text("# Second title\n")
+    (session / "new.py").write_text("print(1)\n")
+    git(session, "add", "."), git(session, "commit", "-q", "-m", "second")
+
+    newest, first = ask("list", copy="gf-1")["commits"]
+
+    # The newest commit is first. Only the commit that GitHub does not have is local.
+    assert [(c["subject"], c["author"], c["local"]) for c in (newest, first)] == [("second", "t", True), ("first", "t", False)]
+    assert ask("list", copy="gf-1", commit=newest["id"])["files"] == ["README.md", "new.py"]
+    changed = ask("read", copy="gf-1", commit=newest["id"], path="README.md")
+    assert (changed["text"], changed["before"]) == ("# Second title\n", "# Title\n")
+    # A file that the commit added has no text before. The first commit has no commit before it.
+    assert ask("read", copy="gf-1", commit=newest["id"], path="new.py")["before"] == ""
+    assert ask("read", copy="gf-1", commit=first["id"], path="README.md") == {
+        "text": "# Title\n", "before": "", "binary": False, "too_large": False}
+    assert ask("list", commit="--output=/tmp/x") == "This is not the id of a commit."
     assert git(github, "log", "--format=%s", "main").strip() == "first"
 
 

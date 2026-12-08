@@ -1,7 +1,8 @@
 // The Code page: the files of the project's repository on the machine that runs the agents.
 // GET /api/code gives the data (project_routes.py, api_code). The page shows one copy of the repository: the copy
 // of the work branch as it is on GitHub, or the local worktree of one agent session. On the left is the tree of the
-// files. On the right is the editor of one file (Editor.tsx).
+// files, or the history: the commits of the copy, each with the files that it changed. On the right is the editor
+// of one file (Editor.tsx). For a file of a commit, the editor shows what the commit changed in it.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { MouseEvent, MutableRefObject } from "react";
 import Button from "@atlaskit/button/new";
@@ -15,7 +16,8 @@ import type * as api from "./api";
 // The editor is a large script. It loads only when the Code page shows a file.
 const Editor = lazy(() => import("./Editor"));
 
-const address = (copy: string, path = "") => `/code?copy=${encodeURIComponent(copy)}${path ? `&path=${encodeURIComponent(path)}` : ""}`;
+const address = (copy: string, path = "", commit = "") =>
+  `/code?copy=${encodeURIComponent(copy)}${commit ? `&commit=${commit}` : ""}${path ? `&path=${encodeURIComponent(path)}` : ""}`;
 const border = `1px solid ${token("color.border")}`;
 const MOST_FOUND = 200; // the search shows this number of files at most
 
@@ -59,8 +61,8 @@ function Copies({ data, open }: { data: api.Code; open: Open }) {
   );
 }
 
-// Opens a copy or a file without a new page, so the tree stays as the reader left it.
-type Open = (event: MouseEvent, copy: string, path: string) => void;
+// Opens a copy, a file or a commit without a new page, so the tree stays as the reader left it.
+type Open = (event: MouseEvent, copy: string, path: string, commit?: string) => void;
 
 // One line of the tree. `depth` moves the line to the right, one step for each folder above it.
 function line(depth: number, chosen = false) {
@@ -103,6 +105,40 @@ function Tree({ data, folder, depth, opened, toggle, open }: { data: api.Code; f
   );
 }
 
+// The history of the copy, drawn as the commit graph of a code editor: one line from the newest commit down, with a
+// circle for each commit. A filled circle is a commit that GitHub has. The chosen commit shows its files below it.
+function History({ data, open }: { data: api.Code; open: Open }) {
+  const rail = `2px solid ${token("color.border.bold")}`;
+  return (
+    <>
+      {data.commits.map((commit) => {
+        const chosen = commit.id === data.commit;
+        return (
+          <div key={commit.id} style={{ display: "flex", marginLeft: token("space.200"), borderLeft: rail }}>
+            <span title={commit.local ? "Local: not on GitHub" : "On GitHub"} style={{ flex: "none", width: "0.6rem", height: "0.6rem", margin: "0.55rem 0 0 -0.4rem", borderRadius: "50%",
+              border: `2px solid ${commit.local ? token("color.icon.warning") : token("color.icon.brand")}`, background: commit.local ? token("elevation.surface.sunken") : token("color.icon.brand") }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <a href={address(data.shown, "", chosen ? "" : commit.id)} onClick={(event) => open(event, data.shown, "", chosen ? "" : commit.id)}
+                aria-expanded={chosen} style={{ ...line(0, chosen && !data.path), display: "block", whiteSpace: "normal" }}>
+                <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{commit.subject}</div>
+                <div style={{ fontSize: "0.75rem", color: token("color.text.subtle"), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {commit.local ? "local · " : ""}{commit.id.slice(0, 7)} · {new Date(commit.date).toLocaleDateString()} · {commit.author}
+                </div>
+              </a>
+              {chosen && data.files.map((file) => (
+                <a key={file} href={address(data.shown, file, commit.id)} onClick={(event) => open(event, data.shown, file, commit.id)} title={file} style={line(1, file === data.path)}>
+                  {file.split("/").pop()}
+                  <span style={{ fontSize: "0.75rem", color: token("color.text.subtlest"), overflow: "hidden", textOverflow: "ellipsis" }}>{file.split("/").slice(0, -1).join("/")}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 // The files whose path holds the typed text, as one list.
 function Found({ data, text, open }: { data: api.Code; text: string; open: Open }) {
   const found = data.files.filter((file) => file.toLowerCase().includes(text.toLowerCase()));
@@ -134,6 +170,8 @@ function File({ data, unsaved }: { data: api.Code; unsaved: MutableRefObject<boo
   const onGitHub = data.shown === "github";
   const text = draft ?? file.text;
   const readable = !file.binary && !file.too_large;
+  // A file of a commit shows what the commit changed in it. The reader cannot change the past.
+  const old = data.commit !== "";
   unsaved.current = draft !== null;
 
   // The preview of a Markdown file follows the typed text, a short time after the last key.
@@ -164,13 +202,14 @@ function File({ data, unsaved }: { data: api.Code; unsaved: MutableRefObject<boo
       <div style={{ display: "flex", alignItems: "center", gap: token("space.100"), flexWrap: "wrap", padding: token("space.100"), borderBottom: border }}>
         <span style={{ fontFamily: token("font.family.code"), fontWeight: 600, marginRight: "auto" }}>{data.path}</span>
         {draft !== null && <Lozenge appearance="moved">Not saved</Lozenge>}
-        {readable && markdown && <Button isSelected={!editing} onClick={() => setEditing(false)}>Formatted</Button>}
-        {readable && markdown && <Button isSelected={editing} onClick={() => setEditing(true)}>Edit</Button>}
-        {readable && editing && text !== file.github && (
+        {old && <Lozenge>Changes of the commit {data.commit.slice(0, 7)}</Lozenge>}
+        {readable && markdown && !old && <Button isSelected={!editing} onClick={() => setEditing(false)}>Formatted</Button>}
+        {readable && markdown && !old && <Button isSelected={editing} onClick={() => setEditing(true)}>Edit</Button>}
+        {readable && editing && !old && text !== file.before && (
           <Button isSelected={changes} onClick={() => setChanges(!changes)}>Changes from GitHub</Button>
         )}
         {draft !== null && <Button onClick={() => { setDraft(null); setProblem(""); }}>Discard</Button>}
-        {readable && editing && (
+        {readable && editing && !old && (
           <Button appearance="primary" isDisabled={draft === null} isLoading={saving} onClick={save}>{onGitHub ? "Save to GitHub" : "Save in the local copy"}</Button>
         )}
       </div>
@@ -190,15 +229,15 @@ function File({ data, unsaved }: { data: api.Code; unsaved: MutableRefObject<boo
         </div>
       ) : (
         // A Markdown file in the editor has its formatted text beside it.
-        <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: editing && markdown ? "1fr 1fr" : "1fr" }}>
-          {editing && (
+        <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: editing && markdown && !old ? "1fr 1fr" : "1fr" }}>
+          {(editing || old) && (
             <div style={{ minWidth: 0, minHeight: 0, overflow: "hidden" }}>
               <Suspense fallback={<p>Loading…</p>}>
-                <Editor name={data.path} text={text} original={changes ? file.github : null} onChange={(now) => setDraft(now === file.text ? null : now)} onSave={save} />
+                <Editor name={data.path} text={text} original={old || changes ? file.before : null} readOnly={old} onChange={(now) => setDraft(now === file.text ? null : now)} onSave={save} />
               </Suspense>
             </div>
           )}
-          {markdown && (
+          {markdown && !old && (
             // The board escaped the text of the file before it added the formatting (chat_format.py).
             <div className="help-text" style={{ overflow: "auto", minWidth: 0, padding: `${token("space.100")} ${token("space.300")}`, borderLeft: editing ? border : undefined }}
               dangerouslySetInnerHTML={{ __html: preview }} />
@@ -213,6 +252,8 @@ export default function Code({ data }: { data: api.Code }) {
   // The folders that the tree shows open. A file that opens also opens the folders above it.
   const [opened, setOpened] = useState(new Set(foldersAbove(data.path)));
   const [search, setSearch] = useState("");
+  // The left part shows the files or the history. An address with a commit opens the history.
+  const [history, setHistory] = useState(data.commit !== "");
   const [problem, setProblem] = useState("");
   const [pulling, setPulling] = useState(false);
   // True while the editor holds text that is not saved.
@@ -228,12 +269,12 @@ export default function Code({ data }: { data: api.Code }) {
     return () => removeEventListener("beforeunload", ask);
   }, []);
 
-  const open: Open = (event, copy, path) => {
+  const open: Open = (event, copy, path, commit = "") => {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey) return; // the browser opens a new tab
     event.preventDefault();
     if (unsaved.current && !confirm("The file has changes that are not saved. Open the other file and lose the changes?")) return;
     unsaved.current = false;
-    history.pushState(null, "", address(copy, path));
+    window.history.pushState(null, "", address(copy, path, commit));
     dispatchEvent(new Event("refresh"));
   };
 
@@ -269,16 +310,28 @@ export default function Code({ data }: { data: api.Code }) {
       {data.copies.length > 0 && (
         <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "17rem minmax(0, 1fr)", border, borderRadius: token("radius.small"), overflow: "hidden" }}>
           <div style={{ display: "flex", flexDirection: "column", minHeight: 0, borderRight: border, background: token("elevation.surface.sunken") }}>
-            <div style={{ padding: token("space.100") }}>
-              <Textfield aria-label="Find a file by its name" placeholder="Find a file" isCompact value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
+            <div style={{ display: "flex", gap: token("space.050"), padding: `${token("space.100")} ${token("space.100")} 0` }}>
+              {/* The files as they are now have no commit in the address. */}
+              <div style={{ flex: 1, minWidth: 0 }}><Button isSelected={!history} shouldFitContainer onClick={(event) => { setHistory(false); if (data.commit) open(event, data.shown, ""); }}>Files</Button></div>
+              <div style={{ flex: 1, minWidth: 0 }}><Button isSelected={history} shouldFitContainer onClick={() => setHistory(true)}>History</Button></div>
             </div>
-            <nav aria-label="Files" style={{ flex: 1, overflow: "auto", paddingBottom: token("space.100") }}>
-              {search ? <Found data={data} text={search} open={open} /> : <Tree data={data} folder="" depth={0} opened={opened} toggle={toggle} open={open} />}
+            {!history && (
+              <div style={{ padding: `${token("space.100")} ${token("space.100")} 0` }}>
+                <Textfield aria-label="Find a file by its name" placeholder="Find a file" isCompact value={search} onChange={(event) => setSearch(event.currentTarget.value)} />
+              </div>
+            )}
+            <nav aria-label={history ? "History" : "Files"} style={{ flex: 1, overflow: "auto", padding: `${token("space.100")} 0` }}>
+              {history ? <History data={data} open={open} />
+                : data.commit ? null
+                : search ? <Found data={data} text={search} open={open} />
+                : <Tree data={data} folder="" depth={0} opened={opened} toggle={toggle} open={open} />}
             </nav>
           </div>
           {/* A new file is a new part, so the text of an edit does not go to another file. */}
-          {data.file ? <File key={`${data.shown}/${data.path}`} data={data} unsaved={unsaved} /> : (
-            <div style={{ padding: token("space.300") }}><Text color="color.text.subtle">Choose a file on the left.</Text></div>
+          {data.file ? <File key={`${data.shown}/${data.commit}/${data.path}`} data={data} unsaved={unsaved} /> : (
+            <div style={{ padding: token("space.300") }}>
+              <Text color="color.text.subtle">{history ? "Choose a commit on the left, then one of its files. The page shows what the commit changed." : "Choose a file on the left."}</Text>
+            </div>
           )}
         </div>
       )}

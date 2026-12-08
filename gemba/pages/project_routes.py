@@ -46,21 +46,23 @@ def project_page(request: Request):
 # ---- Code ----
 
 @router.get("/api/code", response_model=page_api.Code)
-async def api_code(request: Request, copy: str = "", path: str = ""):
-    """The copies of the project, the files of the chosen copy and, with a path, one file."""
+async def api_code(request: Request, copy: str = "", path: str = "", commit: str = ""):
+    """The copies of the project, the commits and files of the chosen copy and, with a path, one file. With a commit,
+    the files are the files that the commit changed."""
     board = request.app.state.board
     board.actor(request, "operate")
     repository, branch = board.autopilot.target(request.state.project)
-    page = {"repository": repository, "branch": branch, "copies": [], "shown": "", "files": [], "changed": [],
+    page = {"repository": repository, "branch": branch, "copies": [], "shown": "", "commits": [], "commit": commit, "files": [], "changed": [],
             "path": path, "file": None, "error": None, "csrf": request.state.session["csrf"]}
     if not repository:
         return {**page, "error": "This project has no repository. Give it one on the Settings page."}
     host = host_of(request)
     try:
-        listing = await run_in_threadpool(host.files, repository, branch, "list", copy=copy)
-        page.update(copies=listing["copies"], shown=listing["copy"], files=listing["files"], changed=listing["changed"])
+        listing = await run_in_threadpool(host.files, repository, branch, "list", copy=copy, commit=commit)
+        page.update(copies=listing["copies"], shown=listing["copy"], commits=listing["commits"], files=listing["files"],
+                    changed=listing["changed"])
         if path and page["copies"]:
-            file = await run_in_threadpool(host.files, repository, branch, "read", copy=page["shown"], path=path)
+            file = await run_in_threadpool(host.files, repository, branch, "read", copy=page["shown"], path=path, commit=commit)
             # A Markdown file also comes as HTML that chat_format.py made safe.
             page["file"] = {**file, "html": chat_format.formatted(file["text"]) if path.lower().endswith(".md") else None}
     except (HostError, ValueError, OSError) as problem:

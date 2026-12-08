@@ -793,9 +793,17 @@ class CodeCopy(BaseModel):
     changed: int  # the files with a change that no commit holds
 
 
+class CodeCommit(BaseModel):
+    id: str
+    author: str
+    date: str
+    subject: str
+    local: bool  # the work branch on GitHub does not have this commit
+
+
 class CodeFile(BaseModel):
     text: str
-    github: str  # the text of the file on the work branch on GitHub, "" for a file that GitHub does not have
+    before: str  # the text to compare with: the file on the work branch on GitHub, or in the commit before
     html: str | None  # a Markdown file as HTML that chat_format.py made safe
     binary: bool
     too_large: bool
@@ -807,7 +815,9 @@ class Code(BaseModel):
     branch: str
     copies: list[CodeCopy]
     shown: str  # the name of the copy that the page shows
-    files: list[str]
+    commits: list[CodeCommit]  # the newest commits of this copy, the newest first
+    commit: str  # the commit whose changes the page shows, "" for the files as they are now
+    files: list[str]  # the files of the copy, or the files that the commit changed
     changed: list[str]  # the files of this copy that differ from the work branch on GitHub
     path: str
     file: CodeFile | None

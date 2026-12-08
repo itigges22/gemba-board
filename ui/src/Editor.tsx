@@ -22,6 +22,7 @@ const look = EditorView.theme({
   ".cm-panels": { background: token("elevation.surface.sunken"), color: token("color.text") },
   ".cm-changedLine": { background: token("color.background.success") },
   ".cm-deletedChunk": { background: token("color.background.danger") },
+  ".cm-collapsedLines": { background: token("elevation.surface.sunken"), color: token("color.text.subtle") },
 });
 
 const colours = syntaxHighlighting(HighlightStyle.define([
@@ -42,6 +43,7 @@ type Props = {
   name: string; // the name of the file; it chooses the language
   text: string; // the text that the editor must show
   original: string | null; // with a text here, the editor marks each difference between this text and its own
+  readOnly?: boolean;
   onChange: (text: string) => void;
   onSave: () => void; // Ctrl+S or Cmd+S
 };
@@ -66,6 +68,7 @@ export default function Editor(props: Props) {
           colours,
           language.of([]),
           changes.of([]),
+          EditorState.readOnly.of(!!props.readOnly),
           // The lines of a Markdown file are long sentences, so they wrap.
           /\.(md|txt)$/i.test(props.name) ? EditorView.lineWrapping : [],
           keymap.of([indentWithTab, { key: "Mod-s", run: () => (latest.current.onSave(), true) }]),
@@ -90,7 +93,12 @@ export default function Editor(props: Props) {
 
   useEffect(() => {
     view.current!.dispatch({
-      effects: changes.reconfigure(props.original === null ? [] : unifiedMergeView({ original: props.original, mergeControls: false })),
+      effects: changes.reconfigure(props.original === null ? [] : unifiedMergeView({
+        original: props.original,
+        mergeControls: false,
+        // A file of a commit hides its long parts with no change, so the reader sees the changes at once.
+        collapseUnchanged: props.readOnly ? { margin: 3, minSize: 6 } : undefined,
+      })),
     });
   }, [props.original]);
 

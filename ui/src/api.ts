@@ -730,9 +730,17 @@ export type CodeCopy = {
   changed: number;
 };
 
+export type CodeCommit = {
+  id: string;
+  author: string;
+  date: string;
+  subject: string;
+  local: boolean;
+};
+
 export type CodeFile = {
   text: string;
-  github: string;
+  before: string;
   html: string | null;
   binary: boolean;
   too_large: boolean;
@@ -743,6 +751,8 @@ export type Code = {
   branch: string;
   copies: CodeCopy[];
   shown: string;
+  commits: CodeCommit[];
+  commit: string;
   files: string[];
   changed: string[];
   path: string;
