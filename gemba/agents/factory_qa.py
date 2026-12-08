@@ -162,14 +162,16 @@ def _conditions(ap, host_now):
     # time and wait again do not make the condition new again.
     with closing(ap._db()) as db:
         projects = [r["project"] for r in db.execute("SELECT project FROM autopilot_settings WHERE enabled=1")]
+    # With no item that waits, the factory has no more work: that is not a blocked factory.
     for project in projects:
         free = ap._free(project)
-        if free > 0 and not ap.queue(project):
+        waits = _wait_lines(ap, project) if free > 0 and not ap.queue(project) else []
+        if waits:
             found.append((f"blocked/{project}",
                           f"{project}: {free} free places for agents, and no item that the board may start. Check "
                           "each wait. Where the work does not need the result of the wait, end it with the report "
                           "field waits, so that the board starts the next item in roadmap order. The waits, in "
-                          "roadmap order:\n" + "\n".join(_wait_lines(ap, project))))
+                          "roadmap order:\n" + "\n".join(waits)))
     # Too few deliveries: told one time each UTC day, so that the lead finds the cause before the day is lost.
     day = time.strftime("%Y-%m-%d", time.gmtime(host_now))
     for project in projects:

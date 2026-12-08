@@ -29,6 +29,8 @@ item and holds no work slot. It is off in a new board.
 - The board tells the Factory QA Agent about each condition that stops the flow: a session that is quiet for
   6 hours, a session that stopped before it finished, a session that waits for the owner for 24 hours, and each
   open factory alert.
+- The board tells the Factory QA Agent when agent places are free and each open item waits. When no item waits,
+  the factory has no more work, and the board does not send this condition.
 - The Factory QA Agent checks each wait in roadmap order. It ends a wait for another item when the work does not
   need that item. It records each wait and its action, and the Alerts page shows the record.
 - The Factory QA Agent finds the cause of a fault and proposes the repair as a pull request. A second model

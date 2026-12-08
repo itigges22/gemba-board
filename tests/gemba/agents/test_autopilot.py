@@ -4683,6 +4683,21 @@ def test_the_qa_lead_owns_the_waits_of_a_blocked_factory_and_ends_a_wait_that_th
     assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
 
 
+def test_a_factory_with_no_item_that_waits_is_not_blocked(tmp_path):
+    # 2026-12-08: one agent built the last item and one place was free. The board told the lead of a blocked
+    # factory with an empty list of waits, but the factory had no more work.
+    ledger = Ledger(tmp_path / "work.sqlite")
+    last = ready_item(ledger, "a", "Add the parser")
+    host = FakeHost()
+    autopilot = Autopilot(ledger, host, qa_lead=True)
+    autopilot.save_settings("P", "riley", "s1", True, 2)
+    autopilot.tick()
+    assert [(s["work_id"], s["state"]) for s in autopilot.sessions("P")] == [(last, "working")]
+    assert autopilot._free("P") == 1 and not autopilot.queue("P")
+
+    assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
+
+
 def test_the_qa_lead_wakes_a_session_that_waits_for_an_item_that_its_work_does_not_need(tmp_path):
     ledger = Ledger(tmp_path / "work.sqlite")
     first = ready_item(ledger, "a", "Add the parser")
