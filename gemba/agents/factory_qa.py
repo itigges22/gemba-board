@@ -277,6 +277,8 @@ def _wait_lines(ap, project):
         waits = [f"session {s['name']}: {s['reason'][:120] or s['state']}" for s in mine if s["state"] != "working"]
         waits += [f"waits for GF-{r['blocker']} ({states[r['blocker']].replace('_', ' ')})" for r in blockers
                   if r["work_id"] == w["id"] and states.get(r["blocker"]) in autopilot.UNFINISHED]
+        if not waits and not mine and w["id"] not in gated:
+            waits = ["no session works on it, and the board does not start it"]
         if waits:
             lines.append(f"GF-{w['id']} {w['title'][:80]}: " + "; ".join(waits)
                          + ("; and a plan gate" if w["id"] in gated else ""))

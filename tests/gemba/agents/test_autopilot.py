@@ -4697,6 +4697,12 @@ def test_a_factory_with_no_item_that_waits_is_not_blocked(tmp_path):
 
     assert not any(key.startswith("blocked/") for key, _ in factory_qa._conditions(autopilot, host.now))
 
+    # An open item that no session works on and that the board does not start is a wait that the lead must see.
+    autopilot._set(autopilot.sessions("P")[0]["id"], "closed", "Stopped")
+    conditions = dict(factory_qa._conditions(autopilot, host.now))
+    assert (f"GF-{last} Add the parser: no session works on it, and the board does not start it"
+            in conditions["blocked/P"])
+
 
 def test_the_qa_lead_wakes_a_session_that_waits_for_an_item_that_its_work_does_not_need(tmp_path):
     ledger = Ledger(tmp_path / "work.sqlite")
