@@ -83,6 +83,18 @@ Run the checks before you push:
 - When you repair an old function, remove its line from the baseline in the same change.
 - The check fails when a baseline line has no function above the limit.
 
+## What CI checks
+
+Each pull request must pass these jobs before it can merge:
+
+| Job | What it checks |
+| --- | --- |
+| `test (3.11)`, `test (3.12)`, `test (3.14)` | The types and the build of the pages, the self-check of the commit graph, and all tests. The tests include the links of the documents: each link in a Markdown file must go to a file that exists. |
+| `test-debian-12` | All tests on Debian 12 with its own Python 3.11.2. Raspberry Pi OS has the same Python. |
+| `quality` | `ruff`, the complexity limits, the syntax of each shell script, and the export check. |
+
+GitHub also scans the code for security problems (CodeQL).
+
 ## A change that needs a decision record
 
 Write a decision record for a change that breaks something for users or that changes more than one part:
