@@ -103,7 +103,7 @@ jobs:
         run: .venv/bin/python -m pytest -q tests/tools/test_quality_check.py
       - name: shell scripts have no syntax error
         run: |
-          for script in install.sh gemba/agents/agent_host/gemba-session $(git ls-files '*.sh'); do bash -n "$script"; done
+          for script in install.sh gemba/agents/agent_host/gemba-session gemba/agents/agent_host/gemba-race $(git ls-files '*.sh'); do bash -n "$script"; done
       # No key, access token, private network address or home folder in any file version or commit message.
       - name: export check
         run: python3 tools/export_check.py --accept tools/export_accept.txt HEAD

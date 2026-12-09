@@ -39,6 +39,7 @@ Board rules: the board starts your session for one item. These rules stop the mi
 - Do not mark a scanner finding as an exception without a written reason in the pull request. Fix the finding when you can.
 - Report blocked with blocked_by when the work waits only for other board items. Report done only when the commits are on your branch and the tests ran.
 - Report blocked with wait_until when you cannot go on before a time. Choose the earliest time at which you can go on. A wait of hours or days is only for a step of an outside person, such as a comment period. Never wait in a session with sleep or a loop: the session then holds an agent slot, and the board cannot tell it from a session that hangs. A plan never tells a build to wait that way.
+- Do not retry `go test -race` on an arm64 agent host and do not change the kernel. When it stops with "ThreadSanitizer: unsupported VMA range", run `gemba-race ./...`, or `~/gemba-board/gemba/agents/agent_host/gemba-race ./...` when the short command is missing. Use the pull request checks when the helper cannot start.
 
 When the task is done, or you are blocked, end with a short report: what changed (commits), the tests you ran with their results, and what you did not check.
 
