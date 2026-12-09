@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# gemba-race: run the Go race detector on an agent host.
+#
+# Go's ThreadSanitizer on arm64 starts only when the user address space is 48 bits wide. Some arm64 agent
+# hosts, for example a Raspberry Pi 5 with a 16 KiB page kernel, have 47 bits, and then go test -race stops
+# before the first test with "FATAL: ThreadSanitizer: unsupported VMA range / Found 47 - Supported 48".
+#
+# On such a host this helper builds the test binary for linux/amd64 with a pinned zig and runs it under
+# qemu-x86_64. The amd64 race runtime accepts the 47-bit guest stack, so the race suite runs with no root
+# access, no kernel change and no container. On amd64 and macOS it runs go test -race directly.
+#
+#   gemba-race [go test flags] [packages]
+#
+#   gemba-race ./...                        run the race suite of the module in the current folder
+#   gemba-race -count=1 -run TestClean .
+#
+# GEMBA_RACE_CACHE names the cache folder. The default is ~/.cache/gemba-race. The first run on an arm64 host
+# downloads zig 0.17.1 and the Debian qemu-user package (about 100 MB) and keeps them in the cache; later runs
+# work offline.
+set -euo pipefail
+
+cache=${GEMBA_RACE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/gemba-race}
+zig_version=0.17.1
+zig_url=https://ziglang.org/download/$zig_version/zig-aarch64-linux-$zig_version.tar.xz
+zig_sha256=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
+
+usage() {
+  cat <<EOF
+gemba-race runs the Go race detector and works around the 47-bit address space of some arm64 hosts.
+
+  gemba-race [go test flags] [packages]
+
+Examples:
+  gemba-race ./...
+  gemba-race -count=1 -run TestClean .
+
+On amd64 and macOS it runs: go test -race [flags] [packages]
+On Linux arm64 it builds a linux/amd64 test binary with zig and runs it under qemu-x86_64.
+The cache folder is GEMBA_RACE_CACHE or ~/.cache/gemba-race. The first arm64 run downloads zig and qemu;
+later runs work offline.
+EOF
+}
+
+stop() { echo "gemba-race: $*" >&2; exit 2; }
+
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+esac
+
+if [ "$#" -eq 0 ]; then
+  set -- ./...
+fi
+
+command -v go > /dev/null || stop "the program go is missing. Install Go and put it on the PATH."
+
+case "$(uname -s)/$(uname -m)" in
+  Linux/x86_64 | Linux/amd64 | Darwin/*)
+    exec go test -race "$@"
+    ;;
+  Linux/aarch64 | Linux/arm64)
+    ;;
+  *)
+    stop "this host ($(uname -s) $(uname -m)) is not supported. Run go test -race, or use the pull request checks."
+    ;;
+esac
+
+# Linux arm64: build for amd64 and run the test binary under qemu.
+mkdir -p "$cache"
+cache=$(cd "$cache" && pwd)
+case "$cache" in
+  *[[:space:]]*)
+    stop "the cache folder has a space in its name. Set GEMBA_RACE_CACHE to a folder without a space."
+    ;;
+esac
+
+ensure_zig() {
+  if [ -x "$cache/zig-$zig_version/zig" ]; then
+    return
+  fi
+  local folder
+  folder=$(mktemp -d)
+  echo "gemba-race: downloads zig $zig_version" >&2
+  curl -fsSL "$zig_url" -o "$folder/zig.tar.xz" ||
+    { rm -rf "$folder"; stop "the download of zig failed."; }
+  (printf '%s  %s\n' "$zig_sha256" "$folder/zig.tar.xz" | sha256sum -c -) > /dev/null ||
+    { rm -rf "$folder"; stop "the download of zig does not have the correct checksum."; }
+  tar -xJf "$folder/zig.tar.xz" -C "$folder" ||
+    { rm -rf "$folder"; stop "the download of zig is not a tar file."; }
+  [ -x "$folder/zig-aarch64-linux-$zig_version/zig" ] ||
+    { rm -rf "$folder"; stop "the download of zig did not contain the program zig."; }
+  rm -rf "$cache/zig-$zig_version"
+  mv "$folder/zig-aarch64-linux-$zig_version" "$cache/zig-$zig_version"
+  rm -rf "$folder"
+}
+
+ensure_qemu() {
+  local on_path
+  on_path=$(command -v qemu-x86_64 || true)
+  if [ -n "$on_path" ] && "$on_path" --version > /dev/null 2>&1; then
+    qemu=$on_path
+    return
+  fi
+  if [ -x "$cache/qemu-x86_64" ] && "$cache/qemu-x86_64" --version > /dev/null 2>&1; then
+    qemu=$cache/qemu-x86_64
+    return
+  fi
+  command -v apt-get > /dev/null || stop "qemu-x86_64 is missing and apt-get is not present. Install qemu-user."
+  local folder package
+  folder=$(mktemp -d)
+  echo "gemba-race: downloads qemu-user" >&2
+  (cd "$folder" && apt-get download qemu-user > /dev/null 2>&1) ||
+    { rm -rf "$folder"; stop "the download of qemu-user failed."; }
+  package=$(find "$folder" -maxdepth 1 -name 'qemu-user_*.deb' | head -n 1)
+  [ -n "$package" ] || { rm -rf "$folder"; stop "the download of qemu-user did not contain a package."; }
+  (cd "$folder" && dpkg-deb --fsys-tarfile "$(basename "$package")" | tar -x ./usr/bin/qemu-x86_64) ||
+    { rm -rf "$folder"; stop "the qemu-user package did not contain qemu-x86_64."; }
+  "$folder/usr/bin/qemu-x86_64" --version > /dev/null 2>&1 ||
+    { rm -rf "$folder"; stop "the qemu-user package does not start on this host. Install a qemu-x86_64 that runs here, or use the pull request checks."; }
+  install -m 0755 "$folder/usr/bin/qemu-x86_64" "$cache/.qemu-x86_64.$$"
+  mv "$cache/.qemu-x86_64.$$" "$cache/qemu-x86_64"
+  rm -rf "$folder"
+  qemu=$cache/qemu-x86_64
+}
+
+# The wrapper gives the test build the C compiler that it needs for its cgo part on amd64. It finds zig
+# beside itself, so a cache path with a shell sign needs no escape. The rename is atomic, so a build that
+# runs this wrapper already keeps the old file.
+write_zigcc() {
+  local wrapper
+  wrapper=$(printf '#!/bin/sh\nexec "$(dirname "$0")/zig-%s/zig" cc -target x86_64-linux-musl "$@"\n' \
+    "$zig_version")
+  if [ -x "$cache/zigcc" ] && [ "$(cat "$cache/zigcc")" = "$wrapper" ]; then
+    return
+  fi
+  printf '%s\n' "$wrapper" > "$cache/.zigcc.$$"
+  chmod +x "$cache/.zigcc.$$"
+  mv "$cache/.zigcc.$$" "$cache/zigcc"
+}
+
+# Two sessions can start at the same time and share the cache. One prepares it while the other waits.
+command -v flock > /dev/null || stop "the program flock is missing. Install util-linux."
+exec 9> "$cache/.lock"
+flock 9
+ensure_zig
+ensure_qemu
+write_zigcc
+flock -u 9
+exec 9>&-
+
+echo "gemba-race: Linux arm64 host; runs the test binary as linux/amd64 under qemu" >&2
+exec env GOOS=linux GOARCH=amd64 CGO_ENABLED=1 CC="$cache/zigcc" \
+  go test -race -exec "$qemu" "$@"

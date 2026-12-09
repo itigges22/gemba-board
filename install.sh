@@ -111,6 +111,7 @@ fi
 # The command gemba works from any folder: a link in ~/.local/bin, which the usual systems have in the PATH.
 mkdir -p "$HOME/.local/bin"
 ln -sf "$folder/.venv/bin/gemba" "$HOME/.local/bin/gemba"
+ln -sf "$folder/gemba/agents/agent_host/gemba-race" "$HOME/.local/bin/gemba-race"
 gemba=gemba
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
   gemba=$folder/.venv/bin/gemba
