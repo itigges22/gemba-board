@@ -333,8 +333,11 @@ NO_CHECK = ("the pull requests cannot merge. The board merges a pull request onl
 # A session can wait for other items. It holds no slot, the items it waits for start first, and
 # the board wakes it when each of them has left these states.
 UNFINISHED = ("needs_triage", "ready", "active")
-# The start of the first line of an item that waits for other items, for example "Waits for board items: GF-12, GF-15."
+# The start of the list of items that an item waits for, for example "Waits for board items: GF-12, GF-15."
 WAITS_FOR = "Waits for board items: "
+# Only the list right after WAITS_FOR counts: "GF-12", "GF-12, GF-15" or "GF-12 and GF-15". A GF number in a later
+# sentence on the same line is background, for example "GF-3 is done, and GF-6 and GF-7 do not block this item".
+WAITS_LIST = re.compile(r"Waits for board items:\s*(?:GF-\d+(?:\s*(?:,|;|and)\s*GF-\d+)*)")
 WAITS = "Waits for {items}"
 # A session can wait for a time (the report tool's wait_until), for example the end of a comment period. It holds no
 # slot, and the board wakes it at that time. Without this wait, an agent slept in its session and held a slot for days.
@@ -610,11 +613,12 @@ def _now():
 
 
 def named_waits(text):
-    """The GF numbers on the first line of a text that starts with WAITS_FOR, or none. A GF number on any other line is
-    background: it makes no wait."""
+    """The GF numbers of the list right after WAITS_FOR in a text that starts with it, or none. Only that list counts: a
+    GF number in a later sentence, on the same line or not, is background and makes no wait."""
     if not text.startswith(WAITS_FOR):
         return []
-    return [int(n) for n in re.findall(r"GF-(\d+)", text.splitlines()[0])]
+    match = WAITS_LIST.match(text)
+    return [int(n) for n in re.findall(r"GF-(\d+)", match.group(0))] if match else []
 
 
 def plan_gated(work):

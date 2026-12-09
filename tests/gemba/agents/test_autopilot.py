@@ -733,6 +733,29 @@ def test_a_plan_that_names_an_item_outside_its_marked_line_does_not_make_the_bui
     assert ("start", build, "claude") in host.calls
 
 
+def test_a_plan_that_names_a_background_item_later_on_the_marked_line_does_not_make_the_build_wait(tmp_path):
+    ledger = Ledger(tmp_path / "work.sqlite")
+    item = ledger.capture("P", "riley", "c1", "Move the handlers")
+    runner = ledger.capture("P", "riley", "c2", "Add the test runner")
+    browser = ledger.capture("P", "riley", "c3", "Add browser tests")
+    settled = ledger.get_work("P", runner["id"])
+    ledger.transition("P", "riley", "r1", runner["id"], settled["version"], "declined", reason="Not needed")
+    host = FakeHost()
+    autopilot = Autopilot(ledger, host)
+    autopilot.save_settings("P", "riley", "s1", True, 1)
+    autopilot.tick()
+    plan, build = f"gf-{item['id']}-plan", f"gf-{item['id']}"
+
+    host.reports[plan] = {"status": "done", "summary": "Move them after the runner", "at": host.now,
+                          "plan": {**PLAN, "dependencies": f"Waits for board items: GF-{runner['id']}. "
+                                                            f"GF-{runner['id']} is done. GF-{browser['id']} is separate "
+                                                            "and does not block this item.",
+                                   "recommendation": "ready", "repository": "P", "product_question": "",
+                                   "acceptance": "The handlers live in proxy/handlers"}}
+    autopilot.tick()
+    assert ("start", build, "claude") in host.calls
+
+
 def test_an_item_whose_text_names_the_items_that_it_waits_for_starts_only_after_each_one_is_done(tmp_path):
     ledger = Ledger(tmp_path / "work.sqlite")
     gate = ledger.capture("P", "riley", "c1", "The gate report")
