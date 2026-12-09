@@ -210,8 +210,8 @@ def _delivery_lines(ap, host_now):
 
 
 def _read_reports(ap, live, host_now):
-    """Act on each new report of the lead: its answers, its improvement proposal, its note for the owner, the waits that
-    it checked or ended, what it works on and its daily summary."""
+    """Act on each new report of the lead: its answers, its new items, its improvement proposal, its note for the
+    owner, the waits that it checked or ended, what it works on and its daily summary."""
     with closing(ap._db()) as db:
         last = db.execute("SELECT report_at FROM qa_lead").fetchone()["report_at"]
     try:
@@ -226,6 +226,8 @@ def _read_reports(ap, live, host_now):
         # Each step can run again when a later step fails, so report_at moves on only at the end.
         for answer in report.get("answers") or []:
             _answer(ap, answer)
+        for i, item in enumerate(report.get("new_items") or []):
+            _new_item(ap, at, i, item)
         if isinstance(report.get("proposal"), dict):
             _propose(ap, report["proposal"], at)
         if "owner_note" in report:  # one note at a time: a new note replaces the old one, and an empty note ends it
@@ -308,6 +310,40 @@ def _board_step(session):
                    autopilot.QUEUED)
     since = datetime.fromisoformat(session["updated_at"].replace("Z", "+00:00")).timestamp()  # as in autopilot.py
     return session["reason"] in board_steps and time.time() - since < BOARD_STEP_SECONDS
+
+
+def _new_item(ap, at, i, item):
+    """Capture new work that the lead found, so that the factory plans it like any other item. The key comes from the
+    report's time and the item's place in it, so a report read twice adds one item."""
+    title = item.get("title") if isinstance(item, dict) else None
+    if not isinstance(title, str) or not title.strip():
+        print(f"{NAME}: new item not recorded: it has no title")
+        return
+    project = _new_item_project(ap, item)
+    if project is None:
+        return
+    try:
+        work_id = ap._capture_form(project, NAME, f"{NAME}/{at}/new/{i}", title, item.get("detail", ""), "Agent")
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:  # LedgerInvalid, LedgerConflict, bad shape
+        print(f"{NAME}: new item not recorded: {exc}")
+        return
+    print(f"{NAME}: new item GF-{work_id} recorded")
+
+
+def _new_item_project(ap, item):
+    """The project for a new item that the lead reports: the project that the item names, or the only project that
+    the board has. None when the board cannot tell, and the item is not recorded."""
+    with closing(ap._db()) as db:
+        projects = [r["project"] for r in db.execute("SELECT project FROM autopilot_settings WHERE enabled=1")]
+        if not projects:  # the ledger keeps the work that the owner planned while the autopilot is off
+            projects = [r["project"] for r in db.execute("SELECT project FROM autopilot_settings")]
+    named = item.get("project")
+    named = named.strip() if isinstance(named, str) and named.strip() else None
+    project = projects[0] if named is None and len(projects) == 1 else named
+    if project in projects:
+        return project
+    print(f"{NAME}: new item not recorded: name one of the projects with the autopilot on: {', '.join(projects)}")
+    return None
 
 
 def _propose(ap, proposal, at):
