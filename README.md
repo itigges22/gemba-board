@@ -125,14 +125,14 @@ reads its report and decides the next step. [How the factory works](docs/autopil
 
 ## Status
 
-Gemba Board is before its first release, `0.1.0`. You can start it and set it up. Do not use it for important work
-yet.
+Gemba Board works, and it is new. It is before its first release, `0.1.0`. The agents change your repository only
+through pull requests. Start with a repository where a wrong pull request does no harm, and protect your main branch.
 
 | Part | Now |
 |---|---|
-| Start with one command on one computer | Yes |
+| Start with one command on one computer | Yes. The install is tested on macOS and on a Raspberry Pi with Raspberry Pi OS (64-bit). |
 | Work items, the Factory floor, measures and alerts | Yes |
-| Agent sessions with Claude Code, Codex, Antigravity and OpenCode | Yes. A [rehearsal](docs/rehearsal.md) with a stand-in agent runs one item from capture to merge. One real run with Claude Code on macOS took an item from capture to a merged pull request. The other three tools are not yet tested with a real run. |
+| Agent sessions with Claude Code, Codex, Antigravity and OpenCode | Yes. A [rehearsal](docs/rehearsal.md) with a stand-in agent runs one item from capture to merge. With Claude Code on macOS, real items went from capture to a merged pull request on a real repository. The other three tools start and report, but they do not yet have a full real run. Tell us in an issue what you find. |
 | GitHub repositories | Yes |
 | GitLab repositories | Not yet. One file holds all calls to the repository host, so GitLab is one more file. |
 | Agents on other machines through SSH | You add a node in Settings and test the connection. |
