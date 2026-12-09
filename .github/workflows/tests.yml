@@ -21,7 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        python-version: ['3.11', '3.12']
+        # The oldest Python that the board takes, the usual one and the newest one.
+        python-version: ['3.11', '3.12', '3.14']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -39,7 +40,8 @@ jobs:
           node-version: '24.22.3'
       - name: pages
         working-directory: ui
-        run: npm ci --ignore-scripts && npm run check && npm run build
+        # The last command is the self-check of the commit graph of the Code page.
+        run: npm ci --ignore-scripts && npm run check && npm run build && node check_commit_graph.ts
       - name: install
         run: |
           uv venv --seed --python ${{ matrix.python-version }} .venv
@@ -51,6 +53,32 @@ jobs:
         # The second folder holds the test of the Claude Code status line in client/.
         run: gpg --version | head -1 && .venv/bin/python -m pytest -q -n auto
 
+  # The system Python of Debian 12 and Raspberry Pi OS is 3.11.2. It lacks parts that a later 3.11 has, and many
+  # boards run on it. This job runs the tests on exactly that system.
+  test-debian-12:
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    steps:
+      - name: programs
+        run: apt-get update -q && apt-get install -y -q git python3-venv gnupg openssl tmux curl ca-certificates
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '24.22.3'
+      - name: pages
+        working-directory: ui
+        run: npm ci --ignore-scripts && npm run build
+      - name: install
+        run: |
+          python3 --version
+          python3 -m venv .venv
+          .venv/bin/pip install -q -c constraints.txt -e . -r requirements-test.txt
+      - name: test
+        # git refuses a folder that another user owns, and the container runs as root in the folder of the runner.
+        run: git config --global --add safe.directory "$PWD" && .venv/bin/python -m pytest -q -n auto
+
   # Stops new errors and new functions above the complexity limits. CONTRIBUTING.md gives the limits.
   quality:
     runs-on: ubuntu-24.04
@@ -58,6 +86,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # the export check reads the whole history
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           version: '0.13.7'
@@ -72,3 +101,9 @@ jobs:
         run: .venv/bin/python tools/quality/check.py
       - name: test of the check
         run: .venv/bin/python -m pytest -q tests/tools/test_quality_check.py
+      - name: shell scripts have no syntax error
+        run: |
+          for script in install.sh gemba/agents/agent_host/gemba-session $(git ls-files '*.sh'); do bash -n "$script"; done
+      # No key, access token, private network address or home folder in any file version or commit message.
+      - name: export check
+        run: python3 tools/export_check.py --accept tools/export_accept.txt HEAD
