@@ -30,6 +30,14 @@ see each item, each agent and each step, and you answer only the questions that 
 
 The board runs on your own computer. It uses the agent tools that you already have, signed in to your own accounts.
 
+<p align="center">
+  <img src="docs/assets/screenshots/factory-floor.jpg" alt="The Factory floor: what the agents do now, what they finished and what comes next" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshots/code.jpg" alt="The Code page: the file tree and the editor, with the work branch on GitHub and the local work of an agent" width="860">
+</p>
+
 ## Quick start
 
 One command installs the board and starts it, on macOS, Debian, Ubuntu and Raspberry Pi OS (64-bit):
@@ -38,13 +46,18 @@ One command installs the board and starts it, on macOS, Debian, Ubuntu and Raspb
 curl -fsSL https://raw.githubusercontent.com/itigges22/gemba-board/main/install.sh | bash
 ```
 
-The command installs the programs that are missing and puts the board in the folder `~/gemba-board`. You also need
-one agent tool, signed in: Claude Code, Codex, Antigravity or OpenCode.
+The command installs the programs that are missing, puts the board in the folder `~/gemba-board` and starts it in the
+background. You also need one agent tool, signed in: Claude Code, Codex, Antigravity or OpenCode.
 
-To run the board in the background, use `cd ~/gemba-board && .venv/bin/gemba start`. You can then close the
-terminal. `.venv/bin/gemba stop` stops it.
+After the install, three commands run the board:
 
-To update the board later, run `cd ~/gemba-board && .venv/bin/gemba update` and start the board again.
+| Command | What it does |
+|---|---|
+| `gemba start` | Starts the board in the background. You can close the terminal. |
+| `gemba stop` | Stops the board. |
+| `gemba update` | Gets the newest version. A board in the background starts again with it. |
+
+[Commands](docs/commands.md) tells each command and its options.
 
 Then:
 
@@ -89,17 +102,19 @@ reads its report and decides the next step. [How the factory works](docs/autopil
 | **Autopilot** | The board starts the sessions, limits how many run and stops at your usage limit. |
 | **Your tools** | Claude Code, Codex, Antigravity and OpenCode. One [adapter file](gemba/agents/agent_host/harnesses/README.md) adds a tool. |
 | **Plans** | Give the factory a plan as it is: Word, PowerPoint, PDF, pictures or text. An agent reads it and asks you its questions. |
-| **Code** | Read the repository on the board: the work branch as it is on GitHub, and the local work of each agent. Change a file and save it. |
+| **Code** | A code editor on the board. It shows the work branch as it is on GitHub and the local work of each agent, with a file tree, a search and colours for each language. Change a file and save it. Pictures, PDF and Markdown show as they look. |
+| **History** | The commit graph of the repository: each branch in its own colour, each commit with the files that it changed and the lines that it added and removed. |
 | **Agents page** | Each session with its model, each background agent and each scheduled job. |
 | **Nodes** | Run the agents on this computer, or on [other machines](docs/nodes.md) through SSH. |
 | **Accounts and roles** | Owner, maintainer, member and viewer. You manage them in [Settings](docs/roles.md). |
-| **Measures** | Quality, flow of work and token use, from the board's own records. The board measures the complexity of your code itself, with no outside service. |
+| **Measures** | Quality, flow of work and token use, with no set-up. The board reads the automatic checks (CI) and the security alerts of your repository from GitHub, and it measures the complexity of your code itself. |
 | **Notices** | A message on your phone through ntfy when an item needs you. |
 | **One data folder** | SQLite files in one folder. A copy of the folder is a backup. |
 
 ## Guides
 
 - [Quick start on one computer](docs/quick-start.md)
+- [Commands: start, stop and update](docs/commands.md)
 - [Run the agents on a second machine](docs/nodes.md)
 - [Accounts and roles](docs/roles.md)
 - [How the factory works](docs/autopilot-factory.md)

@@ -1,4 +1,5 @@
 from pathlib import Path
+import time
 
 import pytest
 
@@ -65,11 +66,30 @@ def test_the_upstream_signer_needs_its_keyring_and_its_fingerprint_together(tmp_
 def test_update_runs_the_install_script_of_the_folder_and_does_not_start_the_board(tmp_path, monkeypatch, capsys):
     (tmp_path / "install.sh").write_text('echo "$GEMBA_DIR $GEMBA_NO_START" > "$GEMBA_DIR/ran"\n')
     monkeypatch.setattr("sys.prefix", str(tmp_path / ".venv"))
+    monkeypatch.setattr(cli, "BACKGROUND", f"gemba-test-{tmp_path.name}")  # not a real board on this computer
 
     assert cli.main(["update"]) == 0
 
     assert (tmp_path / "ran").read_text() == f"{tmp_path} 1\n"
-    assert "Stop the board if it runs, and start it again." in capsys.readouterr().out
+    assert "If it runs in a terminal, stop it there and start it again." in capsys.readouterr().out
+
+
+def test_update_starts_a_board_in_the_background_again(tmp_path, monkeypatch, capsys):
+    (tmp_path / "install.sh").write_text("exit 0\n")
+    monkeypatch.setattr("sys.prefix", str(tmp_path / ".venv"))
+    monkeypatch.setattr(cli, "BACKGROUND", f"gemba-test-{tmp_path.name}")
+    # A stand-in for the board: each start adds one line to a file.
+    cli.tmux("new-session", "-d", "-s", cli.BACKGROUND, f"echo started >> {tmp_path}/starts; sleep 60")
+
+    assert cli.main(["update"]) == 0
+
+    assert "started again with the new version" in capsys.readouterr().out
+    for _ in range(50):  # the new start writes its line a moment later
+        if (tmp_path / "starts").read_text().count("started") == 2:
+            break
+        time.sleep(0.1)
+    assert (tmp_path / "starts").read_text() == "started\nstarted\n"
+    assert cli.main(["stop"]) == 0
 
 
 def test_update_tells_when_the_board_was_installed_in_another_way(tmp_path, monkeypatch, capsys):
@@ -92,7 +112,7 @@ def test_an_installed_board_finds_its_data_folder_from_any_other_folder(tmp_path
 def test_start_runs_the_board_in_the_background_and_stop_ends_it(tmp_path, monkeypatch, capsys):
     # A stand-in for the command gemba: it prints its words and then stays, as the board does.
     command = tmp_path / "gemba"
-    command.write_text('#!/bin/sh\necho "stand-in board: $*"\nsleep 60\n')
+    command.write_text('#!/bin/sh\necho "stand-in board: $*"\necho "Uvicorn running"\nsleep 60\n')
     command.chmod(0o755)
     monkeypatch.setattr(cli.sys, "argv", [str(command)])
     monkeypatch.setattr(cli, "BACKGROUND", f"gemba-test-{tmp_path.name}")

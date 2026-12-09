@@ -4,7 +4,10 @@
     gemba stop               stop the board that gemba start started
     gemba serve              the board in this terminal, until you push Ctrl+C
     gemba serve --help       the options. gemba start takes the same options
-    gemba update             get the newest board, for a board that install.sh installed
+    gemba update             get the newest board, for a board that install.sh installed, and start a board in
+                             the background again
+
+docs/commands.md tells each command to the user.
 
 The data folder holds all that the board keeps: its databases and its SSH key. A new data folder gives a new board,
 and the board then prints the address of its set-up page and the set-up code.
@@ -91,7 +94,8 @@ def board_app(options, origin):
 
 def update():
     """Update a board that install.sh installed: the script gets the new code, builds the pages and installs the
-    board again. The data folder stays as it is. Returns the exit code of the script."""
+    board again. The data folder stays as it is. A board that gemba start started then starts again with the new
+    code. Returns the exit code of the script."""
     folder = Path(sys.prefix).parent  # install.sh makes the Python environment in the folder of the code
     script = folder / "install.sh"
     if not script.exists():
@@ -99,9 +103,15 @@ def update():
         return 1
     # The script comes on the standard input, because the update replaces the file install.sh during its run.
     done = subprocess.run(["bash", "-s"], input=script.read_bytes(), env={**os.environ, "GEMBA_DIR": str(folder), "GEMBA_NO_START": "1"})
-    if done.returncode == 0:
-        print("The board is updated. Stop the board if it runs, and start it again.")
-    return done.returncode
+    if done.returncode:
+        return done.returncode
+    if tmux("has-session", "-t", "=" + BACKGROUND).returncode == 0:
+        # tmux runs the command of the session again, with the options that gemba start gave it.
+        tmux("respawn-pane", "-k", "-t", "=" + BACKGROUND + ":")
+        print("The board is updated. The board in the background started again with the new version.")
+    else:
+        print("The board is updated. If it runs in a terminal, stop it there and start it again.")
+    return 0
 
 
 BACKGROUND = "gemba-board"  # the tmux session of a board that runs in the background
@@ -124,11 +134,16 @@ def start(words):
     if made.returncode:
         print("tmux did not start the board. " + made.stderr.strip())
         return 1
-    time.sleep(3)  # the board prints its address in this time, or it stops with its error
-    shown = tmux("capture-pane", "-p", "-t", "=" + BACKGROUND + ":")
-    if shown.returncode:
-        print("The board did not start. Run this command to see the cause: gemba serve " + shlex.join(words))
-        return 1
+    # The board prints its address and then the line of its web server. A slow computer needs some seconds for that.
+    # A board that cannot start ends its session.
+    for _ in range(120):
+        time.sleep(0.5)
+        shown = tmux("capture-pane", "-p", "-t", "=" + BACKGROUND + ":")
+        if shown.returncode:
+            print("The board did not start. Run this command to see the cause: gemba serve " + shlex.join(words))
+            return 1
+        if "Uvicorn running" in shown.stdout:
+            break
     print(shown.stdout.strip())
     print(f"The board runs in the background. Stop it with: gemba stop\nSee its output with: tmux attach -t {BACKGROUND}")
     return 0

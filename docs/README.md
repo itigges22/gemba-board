@@ -12,10 +12,10 @@ changes its line in this table.
 | `gemba/agents/` | The autopilot, the choice of models, the factory lead, the Factory QA Agent, the limits and the nodes. |
 | `gemba/agents/agent_host/` | The files for a machine that runs agent sessions: the session script, one file for each agent tool (`harnesses/`) and one file for each repository host (`forges/`). |
 | `gemba/notices/` | The notices to a phone and the alerts of the factory. |
-| `gemba/measures/` | The measures and charts, and the feeds that read GitHub and SonarCloud. |
-| `gemba/pages/` | The web application. `web.py` makes the application. `board.py` holds what the route files share, and `boundary.py` checks each request before its route. Each group of routes has its own file: `work_routes.py` (the Factory floor, the work lists, Search and the work item, with `work_view.py` for what they show), `measures_routes.py`, `roadmap_routes.py` (Roadmap and Improvements), `factory_routes.py` (Departments, Agents, Alerts and "Talk to the factory"), `help_routes.py`, `account_routes.py` (set-up, sign-in, passkeys, personal settings), `settings_routes.py` (the Settings page) and `shell_routes.py` (what each page uses). The other files make the data of each page, and `templates/` holds the server templates. The built React pages go to `dist/`, which git does not hold. |
+| `gemba/measures/` | The measures and charts. `own_scan.py` measures the code and `own_checks.py` reads the automatic checks, with no set-up. `feeds.py` holds the optional feeds that read GitHub and SonarCloud from a registry file. |
+| `gemba/pages/` | The web application. `web.py` makes the application. `board.py` holds what the route files share, and `boundary.py` checks each request before its route. Each group of routes has its own file: `work_routes.py` (the Factory floor, the work lists, Search and the work item, with `work_view.py` for what they show), `measures_routes.py`, `roadmap_routes.py` (Roadmap and Improvements), `factory_routes.py` (Departments, Agents, Alerts and "Talk to the factory"), `project_routes.py` (the Code page and the Plans page, with `file_views.py` for pictures, PDF and documents), `help_routes.py`, `account_routes.py` (set-up, sign-in, passkeys, personal settings), `settings_routes.py` (the Settings page) and `shell_routes.py` (what each page uses). The other files make the data of each page, and `templates/` holds the server templates. The built React pages go to `dist/`, which git does not hold. |
 | `gemba/vault/` | The optional vault: signed receipts of each edit on a second machine. |
-| `ui/` | The source of the React pages. `npm run build` builds them into `gemba/pages/dist`. |
+| `ui/` | The source of the React pages. `npm run build` builds them into `gemba/pages/dist`. `Editor.tsx` is the code editor of the Code page (CodeMirror), and `commitGraph.ts` places the lines of its commit graph. |
 | `tests/` | The Python tests. `tests/gemba/<folder>/` tests `gemba/<folder>/`, and `tests/tools/` tests `tools/`. `tests/e2e/` holds the rehearsal, which runs in Docker and not in `pytest`. |
 | `docs/` | The guides, loose in the folder, and the decision records in `decisions/`. |
 | `deploy/` | The scripts for the optional vault machine. `Dockerfile` and `docker-compose.yml` stay at the root, where Docker looks. |
@@ -25,6 +25,7 @@ changes its line in this table.
 ## Guides
 
 - [Quick start on one computer](quick-start.md)
+- [Commands: start, stop and update](commands.md)
 - [Run the agents on a second machine](nodes.md)
 - [Accounts and roles](roles.md)
 - [The vault, an optional second machine](vault.md)

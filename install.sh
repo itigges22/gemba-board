@@ -4,8 +4,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/itigges22/gemba-board/main/install.sh | bash
 #
 # The script installs the programs that are missing (on Debian, Ubuntu and Raspberry Pi OS with apt, on macOS with
-# Homebrew), gets the code into ~/gemba-board, builds the pages, installs the board and starts it. A second run
-# updates the board, and so does the command: gemba update. The page "Check the set-up" of the board then names each step that only you can do: the
+# Homebrew), gets the code into ~/gemba-board, builds the pages, installs the board and starts it in the background. A second run
+# updates the board, and so does the command: gemba update. The script also puts the command gemba in ~/.local/bin.
+# The page "Check the set-up" of the board then names each step that only you can do: the
 # sign-in of gh and of your agent tool.
 #
 # GEMBA_DIR names another folder. GEMBA_NO_START=1 installs the board and does not start it.
@@ -107,8 +108,19 @@ python3 -m venv .venv
 if missing claude && missing codex && missing agy && missing opencode; then
   say "no agent tool is installed yet. Install Claude Code, Codex, Antigravity or OpenCode, and sign in."
 fi
-say "ready. Start the board with: cd $folder && .venv/bin/gemba serve"
-say "Or start it in the background with: cd $folder && .venv/bin/gemba start"
-say "Update the board later with: cd $folder && .venv/bin/gemba update"
+# The command gemba works from any folder: a link in ~/.local/bin, which the usual systems have in the PATH.
+mkdir -p "$HOME/.local/bin"
+ln -sf "$folder/.venv/bin/gemba" "$HOME/.local/bin/gemba"
+gemba=gemba
+if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+  gemba=$folder/.venv/bin/gemba
+  say "the folder ~/.local/bin is not in your PATH. Add it to use the short command: gemba"
+fi
+say "ready. The commands of the board:"
+say "  $gemba start    start the board in the background"
+say "  $gemba stop     stop it"
+say "  $gemba update   get the newest version"
 if [[ -n "${GEMBA_NO_START:-}" ]]; then exit 0; fi
-exec .venv/bin/gemba serve
+# The board starts in the background, so this terminal can close. A board that runs already starts again.
+.venv/bin/gemba stop > /dev/null 2>&1 || true
+exec .venv/bin/gemba start

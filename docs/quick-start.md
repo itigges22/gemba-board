@@ -30,14 +30,17 @@ that are missing, puts the board in the folder `~/gemba-board` and starts it. A 
 curl -fsSL https://raw.githubusercontent.com/itigges22/gemba-board/main/install.sh | bash
 ```
 
-Start the board again later with `cd ~/gemba-board && .venv/bin/gemba serve`.
+The command starts the board in the background and prints its address and the set-up code. You can close the
+terminal. These commands run the board after that:
 
-To run the board in the background, use `gemba start` in place of `gemba serve`. You can then close the terminal.
-`gemba stop` stops this board. After a restart of the computer, run `gemba start` again.
+| Command | What it does |
+| --- | --- |
+| `gemba start` | Starts the board in the background. You can close the terminal. Run it again after a restart of the computer. |
+| `gemba stop` | Stops the board. |
+| `gemba update` | Gets the newest version. A board in the background starts again with it. The data folder stays as it is. |
 
-To update the board, stop it and run `cd ~/gemba-board && .venv/bin/gemba update`. Then start it again. The
-data folder stays as it is. The board looks for a newer version each hour. When one exists, the top of each page
-tells the owner.
+The board looks for a newer version each hour. When one exists, the top of each page tells the owner.
+[Commands](commands.md) tells each command, and what to do when your terminal does not find `gemba`.
 
 To do the steps by hand:
 
@@ -47,8 +50,10 @@ cd gemba-board
 (cd ui && npm ci --ignore-scripts && npm run build)
 python3 -m venv .venv
 .venv/bin/pip install -c constraints.txt .
-.venv/bin/gemba serve
+.venv/bin/gemba start
 ```
+
+A board that you install by hand has its command at `.venv/bin/gemba`.
 
 With Docker, run `docker compose up` in the folder of the repository.
 
@@ -89,27 +94,29 @@ branch from GitHub, and it measures the code itself.
 
 You can open the page again at any time: http://localhost:8080/setup/checks .
 
+Your theme (light or dark), the density of the pages and your time zone are in "Personal settings", in the account
+menu at the top right.
+
 ## 5. Give the factory work
 
 1. On the page "Check the set-up", turn the autopilot on.
 2. On the Factory floor, add a work item. Write what you want and how you know that it is done. If you have a
    plan as a document, slides or pictures, give the files to the factory on the page Plans.
 3. The board starts a session that plans the item. Then sessions build it, review it and merge the pull request.
-4. The Agents page shows each session, each background agent and each scheduled job. The Code page shows the
-   files of your repository: the work branch as it is on GitHub, and the local work of each agent.
-5. My actions shows each question that needs you. You get nothing there when the agents can decide.
+4. The Agents page shows each session, each background agent and each scheduled job.
+5. The Code page shows the files of your repository: the work branch as it is on GitHub, and the local work of each
+   agent. You can change a file there. "History" shows the commit graph and what each commit changed. When GitHub
+   does not allow a direct change of the work branch, the board opens a pull request with your change.
+6. The Quality page shows the automatic checks (CI) of the work branch and the board's own measure of the code.
+7. My actions shows each question that needs you. You get nothing there when the agents can decide.
 
-## 6. Options of `gemba serve`
+## 6. Options and other computers
 
-| Option | Default | Use |
-| --- | --- | --- |
-| `--data` | `gemba-data` in the folder of the board | The folder for all data of the board. A board that you installed by hand, without `install.sh`, uses `gemba-data` in the folder where you start it. Make a copy of this folder as your backup. |
-| `--port` | `8080` | The port that the board listens on. |
-| `--host` | this computer only | The address that the board listens on. |
-| `--origin` | `http://localhost:<port>` | The address that people open. It must start with `https://` when other computers reach the board. |
-| `--project` | `main` | The name of the first project. |
+`gemba start` and `gemba serve` take options for the data folder, the port and the address.
+[Commands](commands.md) lists them.
 
-To open the board to other computers, put an HTTPS proxy before it and give its address with `--origin`.
+The board listens only on its own computer. To open the board to other computers, put an HTTPS proxy before it and
+give its address with `--origin`.
 
 Protect the data folder and each backup of it. The folder holds the password hashes of the accounts, the SSH key
 of the board and the ntfy tokens of the phones. The tokens are not encrypted. Only the user of the board must be
@@ -122,6 +129,7 @@ holds no text of the item. Set your phone in Settings, in the part "Phones".
 
 ## Next steps
 
+- [Commands: start, stop and update](commands.md)
 - [Run the agents on a second machine](nodes.md)
 - [Accounts and roles](roles.md)
 - [Add an agent tool](../gemba/agents/agent_host/harnesses/README.md)
