@@ -1,8 +1,9 @@
 # Commands
 
 The board has one command, `gemba`. `install.sh` puts it in the folder `~/.local/bin`, so you can run it from any
-folder. If your terminal does not find `gemba`, open a new terminal. If it still does not find it, use the full
-path: `~/gemba-board/.venv/bin/gemba`.
+folder. If your terminal does not find `gemba`, open a new terminal. On macOS, the folder `~/.local/bin` is not
+in the `PATH` at first: `install.sh` prints the one line that adds it. You can always use the full path:
+`~/gemba-board/.venv/bin/gemba`.
 
 | Command | What it does |
 | --- | --- |

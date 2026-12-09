@@ -129,7 +129,8 @@ def start(words):
         return 1
     # A tmux server that already runs does not give its sessions the variables of this terminal.
     variables = [f"{name}={value}" for name, value in os.environ.items() if name == "PATH" or name.startswith("GEMBA_")]
-    made = tmux("new-session", "-d", "-s", BACKGROUND, "-c", os.getcwd(),
+    # A wide window, so that tmux does not break the lines that the board prints.
+    made = tmux("new-session", "-d", "-x", "200", "-y", "50", "-s", BACKGROUND, "-c", os.getcwd(),
                 shlex.join(["env", *variables, sys.argv[0], "serve", *words]))
     if made.returncode:
         print("tmux did not start the board. " + made.stderr.strip())

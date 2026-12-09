@@ -114,7 +114,8 @@ ln -sf "$folder/.venv/bin/gemba" "$HOME/.local/bin/gemba"
 gemba=gemba
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
   gemba=$folder/.venv/bin/gemba
-  say "the folder ~/.local/bin is not in your PATH. Add it to use the short command: gemba"
+  say "the folder ~/.local/bin is not in your PATH. To use the short command gemba, run this line one time"
+  say "and open a new terminal:  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.$(basename "${SHELL:-bash}")rc"
 fi
 say "ready. The commands of the board:"
 say "  $gemba start    start the board in the background"
