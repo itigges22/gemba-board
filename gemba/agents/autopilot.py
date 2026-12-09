@@ -335,9 +335,10 @@ NO_CHECK = ("the pull requests cannot merge. The board merges a pull request onl
 UNFINISHED = ("needs_triage", "ready", "active")
 # The start of the list of items that an item waits for, for example "Waits for board items: GF-12, GF-15."
 WAITS_FOR = "Waits for board items: "
-# Only the list right after WAITS_FOR counts: "GF-12", "GF-12, GF-15" or "GF-12 and GF-15". A GF number in a later
-# sentence on the same line is background, for example "GF-3 is done, and GF-6 and GF-7 do not block this item".
-WAITS_LIST = re.compile(r"Waits for board items:\s*(?:GF-\d+(?:\s*(?:,|;|and)\s*GF-\d+)*)")
+# Only the list right after WAITS_FOR counts: "GF-12", "GF-12, GF-15", "GF-12, and GF-15" or "GF-12 and GF-15". A GF
+# number in a later sentence on the same line is background, for example "GF-3 is done, and GF-6 and GF-7 do not block".
+WAITS_LIST = re.compile(
+    r"Waits for board items:\s*(?:GF-\d+(?:\s*(?:,\s*(?:and\s+)?|;\s*(?:and\s+)?|and\s+)GF-\d+)*)")
 WAITS = "Waits for {items}"
 # A session can wait for a time (the report tool's wait_until), for example the end of a comment period. It holds no
 # slot, and the board wakes it at that time. Without this wait, an agent slept in its session and held a slot for days.
