@@ -738,6 +738,7 @@ def test_the_dependency_marker_reads_the_list_forms_and_ignores_background():
     assert named_waits("Waits for board items: GF-12, GF-15.") == [12, 15]
     assert named_waits("Waits for board items: GF-12 and GF-15.") == [12, 15]
     assert named_waits("Waits for board items: GF-12, and GF-15.") == [12, 15]
+    assert named_waits("Waits for board items: GF-12 & GF-15.") == [12, 15]
     assert named_waits("Waits for board items: GF-12; GF-15.") == [12, 15]
     assert named_waits("Waits for board items: GF-12. GF-12 is done. GF-6 and GF-7 do not block.") == [12]
     assert named_waits("GF-12 is background.") == []
