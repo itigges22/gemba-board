@@ -4500,6 +4500,51 @@ def test_the_qa_leads_daily_summary_shows_on_the_flow_page_and_its_note_is_one_a
     assert open_alerts(autopilot) == []
 
 
+def test_the_qa_leads_new_items_become_board_items_that_the_factory_plans(tmp_path):
+    # The lead finds work outside the item that it repairs, for example a test that a review asked for, and reports it
+    # with new_items. Without this, the work leaves no item and the factory stands idle.
+    ledger = Ledger(tmp_path / "work.sqlite")
+    host = FakeHost()
+    autopilot = Autopilot(ledger, host, qa_lead=True)
+    autopilot.save_settings("P", "riley", "s1", True, 2)
+    autopilot.tick()
+
+    host.now += 60
+    host.lead_reports.append({"status": "progress", "summary": "Found work.", "at": host.now,
+                              "new_items": [{"title": "Cover the quick-add parser", "detail": "It has no tests."},
+                                            {"title": "Cover the export", "project": " "}]})
+    autopilot.tick()
+    with closing(autopilot._db()) as db, db:  # a later step failed, so the board reads the same report again
+        db.execute("UPDATE qa_lead SET report_at=0")
+    autopilot.tick()
+    assert len(ledger.list_work("P")) == 2  # the report read twice adds no second copy of an item
+    items = {w["title"]: w for w in ledger.list_work("P")}
+    assert [(items[title]["state"], items[title]["owner"], items[title]["creator"], items[title]["detail"])
+            for title in ("Cover the quick-add parser", "Cover the export")] == [
+        ("needs_triage", "riley", "factory-qa", "It has no tests."),
+        ("needs_triage", "riley", "factory-qa", "")]
+    host.now += 60
+    autopilot.tick()  # the next tick gives the new items to plan sessions
+    assert sorted(s["work_id"] for s in autopilot.sessions("P") if s["purpose"] == "plan") == sorted(
+        item["id"] for item in items.values())
+
+
+def test_the_qa_lead_names_the_project_of_a_new_item_when_the_board_has_more_than_one(tmp_path):
+    ledger = Ledger(tmp_path / "work.sqlite")
+    host = FakeHost()
+    autopilot = Autopilot(ledger, host, qa_lead=True)
+    autopilot.save_settings("P", "riley", "s1", True, 2)
+    autopilot.save_settings("Q", "riley", "s2", True, 2)
+    autopilot.tick()
+
+    host.now += 60
+    host.lead_reports.append({"status": "progress", "summary": "Found work.", "at": host.now,
+                              "new_items": [{"title": "Cover the parser", "project": "Q"}]})
+    autopilot.tick()
+    assert [w["title"] for w in ledger.list_work("Q")] == ["Cover the parser"]
+    assert ledger.list_work("P") == []
+
+
 def test_the_plugin_takes_the_qa_leads_fields_only_from_the_qa_lead(tmp_path):
     path = Path(__file__).resolve().parents[3] / "gemba/agents/agent_host" / "gemba_plugin.py"
     spec = importlib.util.spec_from_file_location("gemba_plugin", path)
@@ -4522,6 +4567,11 @@ def test_the_plugin_takes_the_qa_leads_fields_only_from_the_qa_lead(tmp_path):
                    "proposal": {**proposal, "measure": "lead_time", "project": "Demo"}})
     logged = json.loads((tmp_path / "factory-qa" / "reports.jsonl").read_text().splitlines()[-1])
     assert logged["proposal"] == {**proposal, "measure": "lead_time", "project": "Demo"}
+
+    plugin.report({"session": "factory-qa", "status": "progress", "summary": "Found work.",
+                   "new_items": [{"title": "Cover the parser", "project": "Demo"}]})
+    logged = json.loads((tmp_path / "factory-qa" / "reports.jsonl").read_text().splitlines()[-1])
+    assert logged["new_items"] == [{"title": "Cover the parser", "detail": "", "project": "Demo"}]
 
     assert plugin.report({"session": "factory-qa", "status": "progress", "summary": "x",
                           "answers": [{"request": 3}]}).startswith("answers is a list")

@@ -77,7 +77,10 @@ PROPOSAL_MEASURES = ["lead_time", "rework", "tokens", "requests"]
 FORMS = {
     "new_items": {"type": "array", "description": (
         "New work you found that is outside this item: each becomes a board item in New requests, and the factory "
-        "plans it."), "items": {"type": "object", "properties": {"title": TEXT, "detail": TEXT}, "required": ["title"]}},
+        "plans it."), "items": {"type": "object", "properties": {"title": TEXT, "detail": TEXT, "project": {
+            "type": "string", "description": (
+                "Only the factory QA lead, and only when the board has more than one project with the autopilot on: "
+                "the project for this item.")}}, "required": ["title"]}},
     "split": {"type": "array", "items": TEXT, "description": (
         "This item is too large for one pull request: the title of each part after the first. This item's build "
         "does the first part only. Each part becomes a child item that starts after the part before it is finished.")},
@@ -179,8 +182,15 @@ def forms(arguments):
             if name == "new_items" and not all(isinstance(i, dict) and isinstance(i.get("title"), str)
                                                and i["title"].strip() for i in value):
                 return "Each of new_items needs a title."
-            found[name] = [t[:500] for t in value] if name == "split" else \
-                [{"title": i["title"][:500], "detail": str(i.get("detail", ""))[:4000]} for i in value]
+            if name == "split":
+                found[name] = [t[:500] for t in value]
+            else:
+                found[name] = []
+                for i in value:
+                    item = {"title": i["title"][:500], "detail": str(i.get("detail", ""))[:4000]}
+                    if isinstance(i.get("project"), str) and i["project"].strip():
+                        item["project"] = i["project"][:100]  # only the factory QA lead needs it, with many projects
+                    found[name].append(item)
         else:
             required = FORMS[name]["required"]
             if not isinstance(value, dict) or not all(isinstance(value.get(f), str) and value[f].strip() for f in required):
