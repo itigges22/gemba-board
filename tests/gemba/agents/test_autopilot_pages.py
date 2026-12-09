@@ -115,7 +115,7 @@ def test_operations_gives_the_owner_the_autopilot_controls_and_the_plan(tmp_path
     page = owner.get("/api/operations").json()
 
     assert (page["autopilot_on"], page["agents_limit"], page["agents_working"]) == (False, 2, 0)
-    assert [form["title"] for form in page["autopilot_forms"]] == ["Autopilot", "Agents at one time", "Work branch", "Plan"]
+    assert [form["title"] for form in page["autopilot_forms"]] == ["Autopilot", "Agents at one time", "Work branch"]
     assert page["autopilot_forms"][0]["buttons"][0]["label"] == "Turn the autopilot on"
     assert (page["repository"], page["work_branch"]) == ("repo/test", "dev")
 
@@ -150,7 +150,6 @@ def test_the_owner_writes_the_plan_and_the_floor_shows_its_stages(tmp_path):
         {"name": "Test", "text": "a prototype", "state": "now", "issues": []},
         {"name": "Refactor", "text": "the layout", "state": "now", "issues": []},
         {"name": "Release", "text": "", "state": "later", "issues": []}]
-    assert owner.get("/api/operations").json()["autopilot_forms"][3]["fields"][-1]["value"].startswith("Clean-up: ")
 
 
 def test_the_autopilot_cannot_be_turned_on_for_a_project_with_no_repository(tmp_path):
@@ -274,8 +273,11 @@ def test_the_owner_saves_the_key_and_the_two_lines_of_each_kind_of_work_and_no_p
 
     csrf = owner.get("/api/operations").json()["csrf"]
     assert models_part()["now"] == "Each tool runs its usual model"
-    assert [form["title"] for form in models_part()["forms"]] == ["Key of Artificial Analysis",
-                                                                    "Lowest score and highest cost of each kind of work"]
+    assert [form["title"] for form in models_part()["forms"]] == ["Lowest score and highest cost of each kind of work"]
+    # The form of the key is in the group Keys, with the other key of the board.
+    keys = [part for part in owner.get("/api/operations").json()["parts"] if part["group"] == "Keys"]
+    assert [(part["id"], part["now"]) for part in keys][0] == ("keys-models", "No key")
+    assert keys[0]["forms"][0]["action"] == "/operations/models/key"
 
     saved = owner.post("/operations/models/key", headers={"origin": ORIGIN},
                        data={"csrf": csrf, "key": "k1", "api_key": " key-of-the-owner "}, follow_redirects=False)
@@ -284,7 +286,7 @@ def test_the_owner_saves_the_key_and_the_two_lines_of_each_kind_of_work_and_no_p
                      "review": "95", "plan_cost": "5000", "small_build_cost": "500", "build_cost": "2000",
                      "large_build_cost": "5000", "review_cost": "6000"})
 
-    assert (saved.status_code, saved.headers["location"]) == (303, "/operations?saved=model-key#settings-models")
+    assert (saved.status_code, saved.headers["location"]) == (303, "/operations?saved=model-key#keys-models")
     assert "A key is saved. This page does not show it." in models_part()["notes"]
     with closing(app.state.ledger._connect()) as db:
         assert model_choice.settings(db)["key"] == "key-of-the-owner"
@@ -308,7 +310,7 @@ def test_the_owner_saves_the_key_and_the_two_lines_of_each_kind_of_work_and_no_p
     assert (wrong_key.status_code, wrong_score.status_code) == (400, 400)
 
     owner.post("/operations/models/key", headers={"origin": ORIGIN}, data={"csrf": csrf, "key": "k3", "api_key": ""})
-    assert "To turn this on, enter a key of Artificial Analysis. A free key is enough." in models_part()["notes"]
+    assert "To turn this on, enter a key of Artificial Analysis in the group Keys. A free key is enough." in models_part()["notes"]
 
 
 def test_the_models_part_shows_the_choice_of_each_tool_and_the_models_with_no_score(tmp_path):

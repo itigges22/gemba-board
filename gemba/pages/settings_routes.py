@@ -66,9 +66,11 @@ def settings_parts(board,project,who,projects):
                                board.access.unassigned_actions() if can_operate else [],can_operate),
         operations_page.departments(settings["departments"],delegated,can_operate),
         operations_page.models(board.autopilot.models(),board.autopilot.tool_titles(),can_operate),
+        operations_page.model_key(bool(board.autopilot.models()["settings"]["key"]),can_operate),
         operations_page.keys(sonar_key.state(settings_overview.recorded(board.ledger,project,[sonar_key.COMMAND])),
                              board.autopilot.target(project)[0],can_operate),
         operations_page.phones(phone_rows(board) if can_operate else [],whole_board),
+        operations_page.display(),
         operations_page.nodes(node_rows,nodes.authorized_line(board.root) if can_operate else "",whole_board),
         operations_page.projects([[p,board.autopilot.target(p)[0]] for p in projects],board.primary,whole_board),
     ]
@@ -357,7 +359,7 @@ async def model_key(request:Request):
     who,f=await board.write_form(request,"operate")
     try: board.autopilot.save_model_key(request.state.project,who,str(f.get("key","")),str(f.get("api_key","")).strip())
     except ValueError as exc: raise HTTPException(400,str(exc))
-    return redirect_saved("/operations#settings-models","model-key")
+    return redirect_saved("/operations#keys-models","model-key")
 
 @router.post("/operations/keys/sonar")
 async def sonar_key_replace(request:Request):

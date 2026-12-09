@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Request
 
-from gemba.measures import factory_measures, own_scan
+from gemba.measures import factory_measures, own_checks, own_scan
 from gemba.measures.feeds import scope_status
 from gemba.measures.measures import new_findings_chart
 from gemba.measures.operator_measures import findings_view, live_ranking, waiting_work
@@ -86,6 +86,10 @@ def api_quality(request:Request):
         with closing(board.ledger._connect()) as db:
             feeds["sonar"]["data"]=own_scan.latest(db,project)
         query={**query,"metric":"cyclomatic"}
+    if not feeds["github_checks"]["data"]:
+        # A project with no feed of the checks shows the board's own reading of them (own_checks.py).
+        with closing(board.ledger._connect()) as db:
+            feeds["github_checks"]["data"]=own_checks.latest(db,project)
     checks,sonar=feeds["github_checks"]["data"],feeds["sonar"]["data"]
     findings=findings_view(sonar) if sonar else None
     # The page shows each file of the folder and cuts the list itself, so the ranking has no pages.

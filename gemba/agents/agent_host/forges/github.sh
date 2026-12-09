@@ -147,6 +147,17 @@ forge_check() {
 # a name that ends with a hyphen and the commit of the branch.
 forge_source() { gh api "repos/$1/tarball/$2"; }
 
+# forge_quality <owner/name> <branch>: prints what the page "Quality" of the board shows, as one JSON object:
+# {"runs": [{"name", "conclusion"}] the automatic checks of the newest commit of the branch, "alerts": the level of
+# each open security alert, or null when the repository has no code scanning or does not show it}.
+forge_quality() {
+  local runs alerts
+  runs=$(gh api "repos/$1/commits/$2/check-runs?per_page=100" --jq '[.check_runs[] | {name, conclusion}]') || return
+  alerts=$(gh api "repos/$1/code-scanning/alerts?state=open&per_page=100" \
+    --jq '[.[] | .rule.security_severity_level // .rule.severity]' 2> /dev/null) || alerts=null
+  echo "{\"runs\": $runs, \"alerts\": $alerts}"
+}
+
 # forge_set_secret <name> <owner/name>: sets a secret of the repository for its workflows. The value comes on the
 # standard input.
 forge_set_secret() { gh secret set "$1" --repo "$2" >&2; }  # gh reads the value from stdin when no --body is given

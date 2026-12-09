@@ -8,7 +8,7 @@ and `can_tune` (a maintainer)."""
 from gemba.agents import model_choice
 from gemba.measures import sonar_key
 from gemba.pages.settings_overview import when
-from gemba.pages.work_item import choice, form, hidden, long, number, text
+from gemba.pages.work_item import choice, form, hidden, number, text
 
 
 def table(title, head, rows, empty=""):
@@ -44,9 +44,8 @@ CONFIRM = dict(name="owner_password", label="Your password, to confirm", kind="p
 # ---- The group Autopilot ----
 
 def autopilot_forms(settings):
-    """The controls of the autopilot and the plan of the project. The route saves the switch and the number together,
-    so each form sends the other value as it is now. The work branch and the plan stay as they are when a form does
-    not send them."""
+    """The controls of the autopilot. The route saves the switch and the number together, so each form sends the
+    other value as it is now. The work branch stays as it is when a form does not send it."""
     turn = "off" if settings["enabled"] else "on"
     return [
         form("Autopilot", "/operations/autopilot", [hidden("max_sessions", settings["max_sessions"])],
@@ -59,11 +58,6 @@ def autopilot_forms(settings):
              [hidden("enabled", "on" if settings["enabled"] else "off"), hidden("max_sessions", settings["max_sessions"]),
               text("branch", "Branch that each pull request goes to", settings["branch"])],
              button="Save the branch", help="help-autopilot"),
-        form("Plan", "/operations/autopilot",
-             [hidden("enabled", "on" if settings["enabled"] else "off"), hidden("max_sessions", settings["max_sessions"]),
-              long("plan", 'One stage in each line, as "Name: what it means". Put * before each stage in work now.',
-                   settings["plan"], required=False)],
-             button="Save the plan", help="help-autopilot"),
     ]
 
 
@@ -231,7 +225,7 @@ def models(chosen, tool_names, can_operate):
             "kind of work, the one that used the smallest part of its plan gets it first.",
             "Some plans give each model its own allowance for a month. For such a plan, the cost shows how fast the "
             "model uses up its allowance, and the tool runs no model above the highest cost.",
-            not settings["key"] and "To turn this on, enter a key of Artificial Analysis. A free key is enough.",
+            not settings["key"] and "To turn this on, enter a key of Artificial Analysis in the group Keys. A free key is enough.",
             "You can also choose the tool and the model of a kind of work yourself. Your choice comes before the "
             "choice of the board. When your tool is at its usage limit, another tool does the work.",
             "When the rules leave no usable tool for a kind of work, each usable tool does it with its usual model.",
@@ -252,9 +246,6 @@ def models(chosen, tool_names, can_operate):
                 [choice(f"own_{kind}", kind.replace("_", " ").capitalize(), options, own.get(kind, ""))
                  for kind in model_choice.KINDS], button="Save your choice"),
             can_operate and form(
-                "Key of Artificial Analysis", "/operations/models/key",
-                [text("api_key", "Key. Leave this empty to remove the saved key.", required=False)], button="Save the key"),
-            can_operate and form(
                 "Lowest score and highest cost of each kind of work", "/operations/models/scores",
                 [field for kind in model_choice.KINDS for field in (
                     number(kind, f"{kind.replace('_', ' ').capitalize()}: lowest score, in percent of the best score",
@@ -262,6 +253,28 @@ def models(chosen, tool_names, can_operate):
                     number(f"{kind}_cost", f"{kind.replace('_', ' ').capitalize()}: highest cost",
                            required=True, value=settings["highest_cost"][kind]))],
                 button="Save the scores and the costs")])
+
+
+def model_key(saved, can_operate):
+    """The key of Artificial Analysis, with which the board chooses the model of each kind of work (the part Models).
+    `saved` tells if the board has a key. The page never shows it."""
+    return part(
+        "keys-models", "Keys", "Key of Artificial Analysis", now="A key is saved" if saved else "No key",
+        notes=["With this key, the board reads the score and the cost of each model and chooses the best model for "
+               "each kind of work. A free key is enough. Without a key, each tool runs its usual model.",
+               "The group Agents, part Models, shows what the board chose."],
+        links=[("Get a key from Artificial Analysis", model_choice.SITE)],
+        forms=[can_operate and form(
+            "Enter the key", "/operations/models/key",
+            [text("api_key", "Key. Leave this empty to remove the saved key.", required=False)], button="Save the key")])
+
+
+def display():
+    """Where a person changes how the board looks for them. These are settings of the account, not of the project."""
+    return part("display", "Display", "Theme, density and time zone",
+                notes=["Light or dark theme, the density of the pages and your time zone are settings of your own "
+                       "account. Each person has their own."],
+                links=[("Open your personal settings", "/personal-settings")])
 
 
 def keys(sonar, repository, can_operate):
@@ -274,8 +287,10 @@ def keys(sonar, repository, can_operate):
     else:
         now, expiry = f"Expires {sonar['expires']}", "The key expires soon. Make a new key and enter it here."
     return part(
-        "keys", "Keys", "Sonar key", now=now,
+        "keys", "Keys", "Sonar key (optional)", now=now,
         notes=[
+            "You need this key only when the repository sends a code scan to SonarQube Cloud. The board measures the "
+            "code itself without it.",
             repository and f"The code scan of {repository} uses this key to send its results to SonarQube Cloud.",
             "The board checks the key with SonarQube Cloud and sends it to GitHub as the secret "
             f"{sonar_key.SECRET}. The board keeps no copy of the key.",

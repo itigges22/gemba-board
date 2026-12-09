@@ -230,7 +230,7 @@ def test_live_complexity_ranking_reads_stale_after_a_failed_sonar_refresh(board,
     assert stale["warnings"]==["The data of the code scan is old: the newest reading failed."]
     assert [(row["name"],row["value"]) for row in stale["files"]["rows"]]==[("a.py",7)]
 
-def test_quality_opens_with_a_status_and_four_tiles_and_an_unknown_value_is_never_zero(board,tmp_path,monkeypatch):
+def test_quality_opens_with_a_status_and_tiles_and_an_unknown_value_is_never_zero(board,tmp_path,monkeypatch):
     from gemba.measures.feeds import Scope, Snapshots
     monkeypatch.setenv("GEMBA_FEEDS",str(tmp_path))
     cache=Snapshots(tmp_path)
@@ -246,10 +246,10 @@ def test_quality_opens_with_a_status_and_four_tiles_and_an_unknown_value_is_neve
     quality=viewer.get("/api/measures/quality").json()
 
     # The scan gives no pass state and the board read no check, so the page does not say that quality is good.
-    assert (quality["status"],quality["tone"])==("No fault found, but a part of the quality data is not known.","neutral")
+    assert (quality["status"],quality["tone"])==("No fault found, but the automatic checks have no result yet.","neutral")
+    # A tile shows only for a number that this board has a source for.
     assert [(tile["label"],tile["value"]) for tile in quality["tiles"]]==[
-        ("Automatic checks that pass","Unknown"),("Code scan","Unknown"),
-        ("Open security alerts","Unknown"),("Code that the tests run","Unknown")]
+        ("Automatic checks that pass","Unknown"),("Open security alerts","Unknown")]
     # The detail is the scan only.
     assert [record["title"] for record in quality["records"]]==["Code scan: all measures"]
 

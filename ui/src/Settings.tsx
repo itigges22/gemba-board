@@ -142,10 +142,10 @@ function Part({ part, csrf, closed }: { part: api.OperationsPart; csrf: string; 
   );
 }
 
-// The switch of the autopilot, the number of agents, the work branch and the plan. This is the first thing of the
+// The switch of the autopilot, the number of agents and the work branch. This is the first thing of the
 // first group.
 function Autopilot({ data }: { data: api.Operations }) {
-  const [turn, number, branch, plan] = data.autopilot_forms;
+  const [turn, number, branch] = data.autopilot_forms;
   return (
     <section id="autopilot" style={card}>
       <Stack space="space.200">
@@ -176,15 +176,6 @@ function Autopilot({ data }: { data: api.Operations }) {
             {branch && <div style={{ maxWidth: "20rem" }}><Form form={branch} csrf={data.csrf} /></div>}
           </Stack>
         </div>
-        {plan && (
-          <div style={line}>
-            <Stack space="space.100">
-              <Text weight="bold">Plan</Text>
-              <Text color="color.text.subtle">The Factory floor shows these stages.</Text>
-              <div style={{ maxWidth: "40rem" }}><Form form={plan} csrf={data.csrf} /></div>
-            </Stack>
-          </div>
-        )}
       </Stack>
     </section>
   );

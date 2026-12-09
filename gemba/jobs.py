@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 
-from gemba.measures import feeds, own_scan
+from gemba.measures import feeds, own_checks, own_scan
 from gemba.notices import factory_alerts
 from gemba.agents import settings
 from gemba.agents.autopilot import Autopilot, agent_host
@@ -51,8 +51,9 @@ def feeds_step(data, origin):
 
 
 def code_measure_step(data, origin):
-    """Measure the code of each project that has a repository (own_scan.py). A project whose work branch has no new
-    commit keeps its report, and the board then gets no files. The job also pulls the copy of the project on the
+    """Measure the code of each project that has a repository (own_scan.py), and read its automatic checks
+    (own_checks.py). A project whose work branch has no new commit keeps its report of the code, and the board then
+    gets no files. The job also pulls the copy of the project on the
     agent machine, so that the Code page and the factory lead read the work branch as it is on GitHub."""
     ledger = Ledger(data / "work.sqlite")
     autopilot, host = Autopilot(ledger), agent_host(ledger, data)
@@ -61,7 +62,9 @@ def code_measure_step(data, origin):
         for project in projects:
             repository, branch = autopilot.target(project)
             if repository:
-                own_scan.refresh(db, host, project, repository, branch, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                own_scan.refresh(db, host, project, repository, branch, now)
+                own_checks.refresh(db, host, project, repository, branch, now)
                 host.pull(repository, branch)
 
 

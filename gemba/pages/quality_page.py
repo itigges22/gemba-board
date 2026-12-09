@@ -45,13 +45,13 @@ NIGHTLY = {"success": "passed", "failure": "failed", "error": "failed", "pending
 
 def checks_tile(done, failed, nightly):
     """The automatic checks of the main branch that pass, with the nightly test."""
-    night = f"Nightly test {NIGHTLY[nightly]}" if nightly in NIGHTLY else "No nightly test result"
+    night = f" · Nightly test {NIGHTLY[nightly]}" if nightly in NIGHTLY else ""  # only some projects have one
     if not done:
-        return tile("Automatic checks that pass", note=night)
+        return tile("Automatic checks that pass", note="No check has a result yet" + night)
     more = f" and {len(failed) - 2} more" if len(failed) > 2 else ""
     note = f"Fails: {', '.join(failed[:2])}{more}" if failed else "Each check passes"
     bad = failed or nightly in ("failure", "error")
-    return tile("Automatic checks that pass", f"{len(done) - len(failed)} of {len(done)}", f"{note} · {night}",
+    return tile("Automatic checks that pass", f"{len(done) - len(failed)} of {len(done)}", note + night,
                 "bad" if bad else "good")
 
 
@@ -80,7 +80,7 @@ def coverage_tile(cover):
 
 
 def top(checks, sonar):
-    """The status sentence, its tone and the four tiles. `checks` and `sonar` are the data of the two feeds, or None.
+    """The status sentence, its tone and the tiles. `checks` and `sonar` are the data of the two feeds, or None.
     A value that the board does not know reads Unknown, never zero."""
     if not checks and not sonar:
         return ("No quality data yet. The numbers appear after the first scan of the code and the first run of the "
@@ -90,8 +90,13 @@ def top(checks, sonar):
     failed = [r["name"] for r in done if r["conclusion"] == "failure"]
     security, gate = checks.get("codeql"), sonar.get("quality_gate")
     status, tone = status_of(done, failed, (gate or {}).get("state"), security and security["open_total"])
-    tiles = [checks_tile(done, failed, (checks.get("nightly") or {}).get("state")), scan_tile(gate),
-             security_tile(security), coverage_tile(checks.get("codecov"))]
+    tiles = [checks_tile(done, failed, (checks.get("nightly") or {}).get("state")), security_tile(security)]
+    # The pass state of a scan service and the test cover come only from a feed. A board with no such feed does not
+    # show their tiles.
+    if gate:
+        tiles.insert(1, scan_tile(gate))
+    if checks.get("codecov"):
+        tiles.append(coverage_tile(checks["codecov"]))
     return status, tone, tiles
 
 
@@ -107,9 +112,14 @@ def status_of(done, failed, scan, alerts):
         faults.append(count(alerts, "security alert is open", "security alerts are open"))
     if faults:
         return f"Needs attention: {', '.join(faults)}.", "bad"
-    if done and scan == "OK" and alerts == 0:
-        return "Quality is good: each automatic check passes, the code scan passes and no security alert is open.", "good"
-    return "No fault found, but a part of the quality data is not known.", "neutral"
+    if not done:
+        return "No fault found, but the automatic checks have no result yet.", "neutral"
+    if alerts is None:
+        # The board does not know that no security alert is open, so it does not say that quality is good.
+        return "No fault found: each automatic check passes. The board has no reading of the security alerts.", "neutral"
+    # A project with no scan service has no pass state of a scan. The sentence then does not name the scan.
+    scan_passes = ", the code scan passes" if scan == "OK" else ""
+    return f"Quality is good: each automatic check passes{scan_passes} and no security alert is open.", "good"
 
 
 def warnings(feeds):
@@ -152,9 +162,10 @@ def records(feeds, findings):
     checks, sonar = feeds["github_checks"]["data"], feeds["sonar"]["data"]
     result = []
     if checks:
-        nightly = (checks.get("nightly") or {}).get("state", "Unknown")
+        nightly = (checks.get("nightly") or {}).get("state")
+        nightly = f" · nightly test: {nightly}" if nightly else ""
         rules = "" if checks.get("rules_visible", True) else " · The source did not show the branch rules."
-        result.append(table("Each automatic check", f"{checks['repo']} · read at {read_time(checks, 'observed_at')} · nightly test: {nightly}{rules}",
+        result.append(table("Each automatic check", f"{checks['repo']} · read at {read_time(checks, 'observed_at')}{nightly}{rules}",
                             ["Check", "Result"], [[r["name"], RESULTS.get(r.get("conclusion"), r["conclusion"])] for r in checks["runs"]]))
         security, cover, score = checks.get("codeql"), checks.get("codecov"), checks.get("scorecard")
         result.append(table("Security, test cover and supply chain", None, ["Source", "Value", "Read"], [

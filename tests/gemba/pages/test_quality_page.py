@@ -1,4 +1,4 @@
-"""The status sentence and the four tiles at the top of the page Quality."""
+"""The status sentence and the tiles at the top of the page Quality."""
 from gemba.pages import quality_page
 
 DAY = "2026-11-06T09:30:00+00:00"
@@ -16,7 +16,7 @@ def test_a_failed_check_and_an_open_alert_need_attention_and_the_tiles_name_them
     assert (status, tone) == ("Needs attention: 1 automatic check fails, 2 security alerts are open.", "bad")
     # The check that still runs is not in the count.
     assert [(tile["value"], tile["note"], tile["tone"]) for tile in tiles] == [
-        ("1 of 2", "Fails: unit tests · No nightly test result", "bad"), ("Passes", "Each condition passes", "good"),
+        ("1 of 2", "Fails: unit tests", "bad"), ("Passes", "Each condition passes", "good"),
         ("2", "2 high", "bad"), ("87.5%", "Measured 2026 Nov 6", "neutral")]
 
 
@@ -53,5 +53,10 @@ def test_quality_is_good_only_when_each_source_was_read():
 
     assert quality_page.top(passed, scan)[1] == "good"
     # No reading of the security alerts: the board does not know that none is open.
-    assert quality_page.top(dict(passed, codeql=None), scan)[:2] == ("No fault found, but a part of the quality data is not known.", "neutral")
+    assert quality_page.top(dict(passed, codeql=None), scan)[:2] == (
+        "No fault found: each automatic check passes. The board has no reading of the security alerts.", "neutral")
+    # A project with no scan service is good when its checks pass and no alert is open. It has no tile for the scan.
+    status, tone, tiles = quality_page.top(passed, None)
+    assert (status, tone) == ("Quality is good: each automatic check passes and no security alert is open.", "good")
+    assert [tile["label"] for tile in tiles] == ["Automatic checks that pass", "Open security alerts"]
     assert quality_page.top(None, None)[1:] == ("neutral", [])

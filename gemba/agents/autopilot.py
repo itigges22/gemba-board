@@ -514,6 +514,11 @@ class Host:
         # shortcut: the whole archive is in memory; send it as a file when a repository is too large for that.
         return self.run("source", repository, branch, timeout=300)
 
+    def quality(self, repository, branch):
+        """{"runs": the automatic checks of the newest commit of the branch, "alerts": the levels of the open security
+        alerts or None}, as gemba-session quality prints it."""
+        return json.loads(self.run("quality", repository, branch, timeout=120))
+
     def pull(self, repository, branch):
         """Make the copy of the project on the machine the same as the work branch on GitHub. Returns its commit."""
         return self.run("pull", repository, branch, timeout=300).strip()
