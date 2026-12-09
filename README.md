@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/itigges22/gemba-board/actions/workflows/tests.yml"><img src="https://github.com/itigges22/gemba-board/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <a href="LICENSE"><img src="docs/assets/badges/licence.svg" alt="Apache-2.0 licence"></a>
-  <img src="docs/assets/badges/python.svg" alt="Python 3.11 and 3.12">
+  <img src="docs/assets/badges/python.svg" alt="Python 3.11 to 3.14">
   <img src="docs/assets/badges/status.svg" alt="Status: before 0.1.0">
   <a href=".github/CONTRIBUTING.md"><img src="docs/assets/badges/pull-requests.svg" alt="Pull requests welcome"></a>
 </p>
