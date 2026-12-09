@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gemba.agents import autopilot as autopilot_module, factory_qa, model_choice, settings
-from gemba.agents.autopilot import (ANSWER_SECONDS, ASK_FOR_PLAN, ASK_FOR_REPORT, AT_LIMIT, NO_ANSWER, NOT_MERGED, NUDGE, PLAN_NEEDS_OWNER, PUBLISH_PATIENCE, QUIET_SECONDS, REPORT_RESTART, REPORT_SECONDS, RESTART, RETRY_SECONDS, NOT_CLEAR_AGAIN, SEND_BACK, SEND_BACK_NOT_CLEAR, STALLED, WAIT_OVER, Autopilot, HostError, readings, request_text)
+from gemba.agents.autopilot import (ANSWER_SECONDS, ASK_FOR_PLAN, ASK_FOR_REPORT, AT_LIMIT, NO_ANSWER, NOT_MERGED, NUDGE, PLAN_NEEDS_OWNER, PUBLISH_PATIENCE, QUIET_SECONDS, REPORT_RESTART, REPORT_SECONDS, RESTART, RETRY_SECONDS, NOT_CLEAR_AGAIN, SEND_BACK, SEND_BACK_NOT_CLEAR, STALLED, WAIT_OVER, Autopilot, HostError, named_waits, readings, request_text)
 from gemba.accounts.access import password_hash
 from gemba.work.ledger import PLAN_FIELDS, Ledger, LedgerConflict
 from gemba.pages.web import create_app
@@ -730,6 +730,40 @@ def test_a_plan_that_names_an_item_outside_its_marked_line_does_not_make_the_bui
                                    "acceptance": "The handlers live in proxy/handlers"}}
     autopilot.tick()
     assert ledger.get_work("P", first["id"])["state"] == "needs_triage"  # the router is still unfinished
+    assert ("start", build, "claude") in host.calls
+
+
+def test_the_dependency_marker_reads_the_list_forms_and_ignores_background():
+    assert named_waits("Waits for board items: GF-12.") == [12]
+    assert named_waits("Waits for board items: GF-12, GF-15.") == [12, 15]
+    assert named_waits("Waits for board items: GF-12 and GF-15.") == [12, 15]
+    assert named_waits("Waits for board items: GF-12, and GF-15.") == [12, 15]
+    assert named_waits("Waits for board items: GF-12 & GF-15.") == [12, 15]
+    assert named_waits("Waits for board items: GF-12; GF-15.") == [12, 15]
+    assert named_waits("Waits for board items: GF-12. GF-12 is done. GF-6 and GF-7 do not block.") == [12]
+    assert named_waits("GF-12 is background.") == []
+
+
+def test_a_plan_that_names_a_background_item_later_on_the_marked_line_does_not_make_the_build_wait(tmp_path):
+    ledger = Ledger(tmp_path / "work.sqlite")
+    item = ledger.capture("P", "riley", "c1", "Move the handlers")
+    runner = ledger.capture("P", "riley", "c2", "Add the test runner")
+    browser = ledger.capture("P", "riley", "c3", "Add browser tests")
+    settled = ledger.get_work("P", runner["id"])
+    ledger.transition("P", "riley", "r1", runner["id"], settled["version"], "declined", reason="Not needed")
+    host = FakeHost()
+    autopilot = Autopilot(ledger, host)
+    autopilot.save_settings("P", "riley", "s1", True, 1)
+    autopilot.tick()
+    plan, build = f"gf-{item['id']}-plan", f"gf-{item['id']}"
+
+    host.reports[plan] = {"status": "done", "summary": "Move them after the runner", "at": host.now,
+                          "plan": {**PLAN, "dependencies": f"Waits for board items: GF-{runner['id']}. "
+                                                            f"GF-{runner['id']} is done. GF-{browser['id']} is separate "
+                                                            "and does not block this item.",
+                                   "recommendation": "ready", "repository": "P", "product_question": "",
+                                   "acceptance": "The handlers live in proxy/handlers"}}
+    autopilot.tick()
     assert ("start", build, "claude") in host.calls
 
 
