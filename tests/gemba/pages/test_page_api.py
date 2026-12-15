@@ -49,6 +49,31 @@ def test_the_shell_data_names_the_reader_the_project_and_the_counts(tmp_path):
     assert shell["alerts"] is None and viewer.get("/api/alerts").status_code == 403
 
 
+def test_server_page_shows_update_only_to_an_operator_when_one_exists(tmp_path):
+    origin = "https://board.example.test"
+    app = create_app(root=tmp_path, project="P", origin=origin)
+    password = "long test password"
+    app.state.access.enroll("owner", password_hash(password), "P", "owner")
+    app.state.access.enroll("viewer", password_hash(password), "P", "viewer", int(time.time()) + 600)
+    owner = TestClient(app, base_url=origin)
+    viewer = TestClient(app, base_url=origin)
+    for client, name in ((owner, "owner"), (viewer, "viewer")):
+        client.post("/login", data={"name": name, "password": password}, headers={"origin": origin})
+
+    update_file = tmp_path / "update-waits"
+    update_file.write_text("1")
+    notice = ("A newer version of the board exists. Stop the board, run .venv/bin/gemba update in its folder, "
+              "and start it again.")
+    owner_page = owner.get("/work/999999").text
+    assert f'<p role="status"><strong>{notice}</strong></p>' in owner_page
+    assert notice not in viewer.get("/work/999999").text
+
+    update_file.write_text("0")
+    assert notice not in owner.get("/work/999999").text
+    update_file.unlink()
+    assert notice not in owner.get("/work/999999").text
+
+
 def test_the_departments_data_counts_the_waiting_work_of_a_department(tmp_path):
     origin = "https://board.example.test"
     app = create_app(root=tmp_path, project="P", origin=origin)
