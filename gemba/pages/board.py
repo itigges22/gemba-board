@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
+from gemba import jobs
 from gemba.accounts.access import Access, valid_csrf
 from gemba.agents.autopilot import Autopilot
 from gemba.measures.feeds import Scope, read_snapshot
@@ -189,6 +190,7 @@ class Board:
         undo=setting_undo(self.ledger,project,user,request.query_params.get("saved","")) if user and project else None
         return TEMPLATES.TemplateResponse(request=request,name="board.html",context={
             "request":request,"origin":self.origin,"title":title,"page":screen,**common,
+            "update":common["can_operate"] and jobs.update_waits(self.root),
             # Set by the sidebar's collapse button (board.js); read here so the page arrives already collapsed.
             "rail_collapsed":request.cookies.get("gemba_rail")=="collapsed",
             "saved_message":SAVES.get(request.query_params.get("saved","")),"setting_undo":undo,
